@@ -88,6 +88,13 @@ section{scroll-margin-top:var(--headH,96px)}
 .ln u.two em{display:block;margin:3px 0 0;margin-left:0}
 .ln b{font-weight:400;white-space:nowrap}
 .ln b.out{color:var(--stamp)}
+/* an amount you can type into, dressed as the amount it already was: one
+   hairline says it is a field, and it only darkens while you are in it */
+.ln b.ed{display:inline-flex;align-items:baseline}
+.ln b.ed input{font:inherit;color:inherit;background:none;border:0;padding:0;
+  margin:0;text-align:right;outline:none;min-width:3ch;
+  border-bottom:1px dotted #CFC9B9}
+.ln b.ed input:focus{border-bottom-color:currentColor}
 .ln.q u{flex:none;color:var(--quiet);font-size:10.5px;letter-spacing:.12em}
 .ln.q i{flex:1;border-bottom:1px dotted #CFC9B9;transform:translateY(-3px)}
 .ln.tap{cursor:pointer}
@@ -488,7 +495,7 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.6)}
 <dialog id="edit" class="sheet"></dialog>
 
 <script>
-const BUILD = "2026-11-29-0055";          // bumped on every deploy
+const BUILD = "2026-11-29-0145";          // bumped on every deploy
 const SUPABASE_URL = "https://helajsuxtjzxfcbwjdqw.supabase.co";
 const SUPABASE_KEY = "sb_publishable_TD2HOG6IkwkuYaaLfs6dhg_LaZZCmek";
 const SKIM = 0.3;                       // share of an underspent day that is banked
@@ -1098,18 +1105,25 @@ function renderDebts(B){
                cur:d.currency, dir:d.direction, note:d.note});
 
   const debtRow = o => {
-    const g = o.cur ? toGBP(o.a, o.cur) : o.a;
+    const cur = o.cur || "GBP";
+    const g = toGBP(o.a, cur);
+    const key = o.kind + ":" + o.id + ":" + (o.i == null ? "" : o.i);
     const bits = [];
-    if(o.cur && o.cur !== "GBP") bits.push(money(o.a, o.cur));
+    // the figure in the row is now the one in its own currency, because that
+    // is the one being typed; the pound equivalent moves down here
+    if(cur !== "GBP") bits.push("= " + money(g));
     // name the place, not the fact of a split: "за что" is the thing he needs
     // to recognise the debt by, and the day alone never told him that.
     if(o.kind === "tx") bits.push(((o.note||"").trim() || "СПЛИТ") + " · " + lblWk(o.day));
     else if((o.note||"").trim()) bits.push(o.note.trim());
+    // the amount is its own control: no pencil, no button — tap the number
     return `<div class="ln"><u>${esc(o.w) || "—"}${
       bits.length ? `<em>${bits.join(" · ")}</em>` : ""}</u>
-      <b${o.dir === "i_owe" ? ' class="out"' : ""}>${o.dir === "i_owe" ? "−" : ""}${money(g)}</b>
-      <button type="button" class="st"
-        data-settle="${o.kind}:${o.id}:${o.i == null ? "" : o.i}">ЗАКРЫТЬ</button></div>`;
+      <b class="ed${o.dir === "i_owe" ? " out" : ""}">${o.dir === "i_owe" ? "−" : ""}${
+        SYM[cur] || cur + " "}<input inputmode="decimal" data-damt="${key}"
+        aria-label="сколько должен ${esc(o.w)}"
+        value="${o.a.toFixed(2)}" style="width:${o.a.toFixed(2).length + 0.2}ch"></b>
+      <button type="button" class="st" data-settle="${key}">ЗАКРЫТЬ</button></div>`;
   };
   const they = open.filter(o => o.dir !== "i_owe");
   const mine = open.filter(o => o.dir === "i_owe");
@@ -1441,6 +1455,46 @@ async function fileInbox(id, where, note){
   }catch(e){ inbox.splice(i,0,item); render(); say("НЕ ПОДШИТО · "+e.message, true); }
 }
 
+// Retyping a debt changes what is owed, not where any money is: nothing has
+// moved between accounts, so neither trigger fires and no balance shifts.
+async function setDebtAmount(key, value){
+  const [kind, id, idx] = key.split(":");
+  // a refused figure must leave the field showing what is actually owed, not
+  // the number that was just rejected
+  if(value == null || !(value > 0)){ render();
+    return say("СУММА ДОЛЖНА БЫТЬ БОЛЬШЕ НУЛЯ", true); }
+  const a = Math.round(value * 100) / 100;
+
+  if(kind === "row"){
+    const d = debts.find(x => x.id === id); if(!d) return;
+    const was = Number(d.amount);
+    if(Math.abs(was - a) < 0.005) return;
+    d.amount = a; render(); say("СОХРАНЯЮ…");
+    try{
+      await api("spend_debts?id=eq." + id, {method:"PATCH",
+        body: JSON.stringify({amount: a})});
+      say(d.person.toUpperCase() + " · " + money(a, d.currency));
+    }catch(e){ d.amount = was; render(); say("НЕ СОХРАНЕНО · " + e.message, true); }
+    return;
+  }
+
+  const rows = txPair(id); if(!rows.length) return;
+  const old = Array.isArray(rows[0].debts) ? rows[0].debts : [];
+  const was = JSON.parse(JSON.stringify(old));
+  if(Math.abs(Number(old[+idx].a) - a) < 0.005) return;
+  const next = old.map((e, i) => i === +idx ? {...e, a} : e);
+  const owed = next.reduce((s, e) => s + (Number(e.a) || 0), 0);
+  if(owed > Number(rows[0].amount) + 0.001){ render();
+    return say("ДОЛГИ БОЛЬШЕ САМОЙ ТРАТЫ", true); }
+  rows.forEach(r => r.debts = next); render(); say("СОХРАНЯЮ…");
+  try{
+    await api("spend_tx?id=eq." + id, {method:"PATCH",
+      body: JSON.stringify({debts: next})});
+    say((next[+idx].w || "ДОЛГ").toUpperCase() + " · " + money(a));
+  }catch(e){ rows.forEach(r => r.debts = was); render();
+    say("НЕ СОХРАНЕНО · " + e.message, true); }
+}
+
 async function settle(key){
   const parts = key.split(":"), kind = parts[0], id = parts[1], idx = parts[2];
   say("ЗАКРЫВАЮ…");
@@ -1518,6 +1572,17 @@ $("roll").addEventListener("click", e => {
     const label = (txWide.find(t => shopKey(t.note) === shop) || {}).note || shop;
     say(label.toUpperCase() + " — ТЕПЕРЬ " + pick);
     return learnCat(label, pick);
+  }
+});
+
+// change fires when the field is left or Enter is pressed, never per keystroke
+$("roll").addEventListener("change", e => {
+  const inp = e.target.closest("[data-damt]");
+  if(inp) setDebtAmount(inp.dataset.damt, num(inp.value));
+});
+$("roll").addEventListener("keydown", e => {
+  if(e.key === "Enter" && e.target.closest("[data-damt]")){
+    e.preventDefault(); e.target.blur();
   }
 });
 
