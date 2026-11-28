@@ -284,6 +284,12 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.6)}
   font-family:inherit;font-size:10.5px;letter-spacing:.08em;padding:9px 11px;cursor:pointer}
 .shWho button.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
 .shWho button.alt{border-style:dashed}
+/* a shelf that is merely where the spend already sits reads quieter than a
+   person you picked, so it is outlined rather than filled */
+.shWho button.pickOn{border-color:var(--ink);color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.shFine{font-size:10px;line-height:1.7;color:var(--quiet);margin-top:8px}
+.shFine u{text-decoration:underline;text-underline-offset:3px;cursor:pointer;color:#52504B}
+#strays .chip em{font-style:normal;color:var(--faint);margin-left:6px}
 .shPart{display:flex;gap:6px;align-items:center;margin-top:6px}
 .shPart input{border:1px solid var(--rule);background:none;color:var(--ink);
   font-family:inherit;font-size:14px;padding:9px;outline:none;min-width:0}
@@ -399,6 +405,7 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.6)}
       <div class="lb">НА ЧТО УХОДИТ</div>
       <div class="chips" id="winChips"></div>
       <div id="cats"></div>
+      <div id="strays"></div>
       <div class="note-sm" id="catNote"></div>
 
       <button type="button" class="tear">СКОЛЬКО МОЖНО ТРАТИТЬ</button>
@@ -470,7 +477,7 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.6)}
 <dialog id="edit" class="sheet"></dialog>
 
 <script>
-const BUILD = "2026-11-28-2210";          // bumped on every deploy
+const BUILD = "2026-11-28-2305";          // bumped on every deploy
 const SUPABASE_URL = "https://helajsuxtjzxfcbwjdqw.supabase.co";
 const SUPABASE_KEY = "sb_publishable_TD2HOG6IkwkuYaaLfs6dhg_LaZZCmek";
 const SKIM = 0.3;                       // share of an underspent day that is banked
@@ -534,12 +541,13 @@ async function api(path, opts={}){
 }
 
 // ------------------------------------------------------------------ state
-let P=null, tx=[], txWide=[], inbox=[], accounts=[], debts=[], conf={};
+let P=null, tx=[], txWide=[], inbox=[], accounts=[], debts=[], conf={}, cats={};
 let fx = {GBP:1}, fxDate = null;
 let DAYS=[], target=null, pinned=false, shownNum=null, shownNet=null;
 let draft=[], pocket="daily", curIdx=0, newDir="they_owe_me", newCurIdx=0;
 let inboxCur = {};                      // id -> currency the import guessed wrong
 let win = "30", withLoan = false, calcTouched = false, rateTouched = false;
+let catPick = null;                     // shop whose shelf is being chosen in INSIGHTS
 
 const toGBP = (a, c) => a / (fx[c] || 1);
 // What a foreign account is really worth in pounds. The market rate is what a
@@ -589,7 +597,7 @@ async function load(){
   [tx, txWide, inbox, accounts, debts] = await Promise.all([
     api("spend_tx?select=*&day=gte."+P.starts+"&day=lte."+P.ends
         +"&order=day.desc,created_at.desc"),
-    api("spend_tx?select=id,day,pocket,note,amount,source,debts&day=gte."+back(180)
+    api("spend_tx?select=id,day,pocket,note,amount,source,debts,cat&day=gte."+back(180)
         +"&order=day.desc"),
     api("spend_inbox?select=*&status=eq.new&order=occurred_at.desc"),
     api("spend_accounts?select=*&order=sort"),
@@ -597,6 +605,26 @@ async function load(){
   ]);
   try{ const c = await api("spend_config?select=key,value");
        conf = Object.fromEntries(c.map(r=>[r.key, r.value])); }catch(e){ conf = {}; }
+  try{ const r = await api("spend_cats?select=merchant,cat");
+       cats = Object.fromEntries(r.map(x=>[x.merchant, x.cat])); }catch(e){}
+}
+
+// Remember, for good, which shelf a shop belongs on. Optimistic: the bars
+// redraw at once and only fall back if the write is refused.
+async function learnCat(name, cat){
+  const key = shopKey(name); if(!key) return;
+  const was = cats[key];
+  if(cat) cats[key] = cat; else delete cats[key];
+  render();
+  try{
+    if(cat) await api("spend_cats", {method:"POST", body: JSON.stringify(
+      {merchant:key, cat, label:(name||"").trim(), updated_at:new Date().toISOString()}),
+      headers:{Prefer:"resolution=merge-duplicates"}});
+    else await api("spend_cats?merchant=eq." + encodeURIComponent(key), {method:"DELETE"});
+  }catch(e){
+    if(was) cats[key] = was; else delete cats[key];
+    render(); say("НЕ ЗАПОМНИЛОСЬ · " + e.message, true);
+  }
 }
 
 // ------------------------------------------------------------------ engine
@@ -922,30 +950,63 @@ function render(){
 }
 
 // ------------------------------------------------------------------ insights
+// The shelves. Order matters only for the picker; matching is by rule list below.
+const CATS = ["ПРОДУКТЫ","РЕСТОРАНЫ","БАРЫ","КАФЕ","ЗАПРАВКА","ТРАНСПОРТ","ВЕЙП",
+              "ОДЕЖДА","ДОМ И МЕЛОЧИ","РАЗВЛЕЧЕНИЯ","ПУТЕШЕСТВИЯ","ПРОЧЕЕ"];
+
+// Read top to bottom, so the narrow rule wins: a petrol station is a petrol
+// station even when the sign over it says Tesco.
 const RULES = [
+  ["ЗАПРАВКА",    ["petrol","fuel","shell","esso","texaco","gulf","bp connect",
+                   "заправ","бенз","топлив"]],
+  ["ВЕЙП",        ["vape","vapour","e-liquid","eliquid","smok","elfbar","вейп","жиж"]],
+  ["ТРАНСПОРТ",   ["uber","bolt","taxi","cab","bus","train","rail","scotrail","lothian",
+                   "trainline","parking","ncp","такси","метро","проезд"]],
+  ["БАРЫ",        ["devil of brooklyn","brewdog","wetherspoon","tavern","cocktail",
+                   "distill","brewery","ale house","паб"]],
+  ["РЕСТОРАНЫ",  ["paesano","restaurant","ristorante","trattoria","osteria","bistro",
+                   "kitchen","grill","sushi","ramen","noodle","ресторан"]],
+  ["КАФЕ",        ["pret","costa","starbucks","greggs","cafe","café","coffee","bakery",
+                   "mcdonald","kfc","nando","subway","pizza","burger","deliveroo",
+                   "uber eats","just eat","кофе"]],
   ["ПРОДУКТЫ",    ["tesco","sainsbury","lidl","aldi","asda","morrisons","co-op","coop",
                    "spar","day-today","iceland","waitrose","grocer","продукт","магаз"]],
-  ["КАФЕ И ЕДА",  ["pret","costa","starbucks","greggs","cafe","café","coffee","кофе",
-                   "mcdonald","kfc","nando","subway","pizza","burger","deliveroo","uber eats",
-                   "restaurant","ресторан","обед","завтрак","бар"]],
-  ["ТРАНСПОРТ",   ["uber","bolt","bus","train","scotrail","lothian","trainline","petrol",
-                   "fuel","shell","parking","taxi","бенз","метро","проезд"]],
   ["ПУТЕШЕСТВИЯ", ["ryanair","easyjet","wizz","booking","airbnb","hotel","hostel","flight",
-                   "amsterdam","tickets","trip","отель","поездк"]],
+                   "amsterdam","отель","поездк"]],
   ["ОДЕЖДА",      ["zara","h&m","uniqlo","asos","nike","adidas","primark","clothes",
                    "одежд","кросс"]],
   ["ДОМ И МЕЛОЧИ",["amazon","argos","ikea","b&m","poundland","boots","superdrug","pharmacy",
-                   "аптек","дом"]],
+                   "аптек"]],
   ["РАЗВЛЕЧЕНИЯ", ["cinema","odeon","steam","playstation","spotify","netflix","youtube",
-                   "claude","gym","concert","кино"]]
+                   "claude","gym","concert","theatre","кино","театр"]]
 ];
+
+// A shop is remembered by its name with the noise stripped out, so that
+// "DEVIL OF BROOKLYN" and "Devil Of Brooklyn  " are the same shop.
+const shopKey = n => (n || "").toLowerCase()
+  .replace(/[^a-zа-яё0-9]+/g, " ").replace(/\s+/g, " ").trim();
+
+// A keyword has to start a word. Plain substring matching put every barber's
+// shop in БАРЫ; this way "bp connect" and "vape" still match what they should.
+const hasWord = (s, k) =>
+  new RegExp("(^|[^a-zа-яё0-9])" + k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i").test(s);
+
+function catOfName(name){
+  const s = (name || "").toLowerCase();
+  if(!s) return null;
+  const learned = cats[shopKey(name)];
+  if(learned) return learned;                      // what he taught it beats everything
+  for(const rule of RULES) for(const k of rule[1]) if(hasWord(s, k)) return rule[0];
+  return null;
+}
+
 function categorise(t){
-  const s = (t.note || "").toLowerCase();
-  if(s) for(const rule of RULES) for(const k of rule[1])
-    if(s.indexOf(k) >= 0) return rule[0];
+  if(t.cat) return t.cat;                          // chosen for this one spend
+  const byName = catOfName(t.note);
+  if(byName) return byName;
   if(t.pocket === "wardrobe") return "ОДЕЖДА";
   if(t.pocket === "pleasure") return "РАЗВЛЕЧЕНИЯ";
-  return s ? "ПРОЧЕЕ" : "БЕЗ НАЗВАНИЯ";
+  return (t.note || "").trim() ? "ПРОЧЕЕ" : "БЕЗ НАЗВАНИЯ";
 }
 function windowTx(){
   if(win === "period") return txWide.filter(inPeriod);
@@ -973,12 +1034,36 @@ function renderInsights(E, B){
         <span>${money(c.sum)} <em>${share.toFixed(0)}%</em></span></div>
       <div class="cb"><i style="width:${Math.max(share,1.2).toFixed(1)}%"></i></div></div>`;
   }).join("") : `<div class="sub">ЗА ЭТОТ СРОК ТРАТ НЕТ</div>`;
+  /* ---- shops it does not know yet ---- */
+  const stray = {};
+  list.forEach(t => {
+    if(categorise(t) !== "ПРОЧЕЕ") return;
+    const k = shopKey(t.note); if(!k) return;
+    stray[k] = stray[k] || {label: (t.note || "").trim(), sum: 0, n: 0};
+    stray[k].sum += Number(t.amount); stray[k].n++;
+  });
+  const strays = Object.entries(stray).sort((a,b) => b[1].sum - a[1].sum).slice(0, 12);
+  if(catPick && !stray[catPick]) catPick = null;
+  $("strays").innerHTML = !strays.length ? "" : catPick
+    ? `<div class="lb">${esc(stray[catPick].label)} — ЭТО ЧТО?</div>
+       <div class="chips">${CATS.map(c =>
+         `<button type="button" class="chip" data-setcat="${esc(c)}">${c}</button>`).join("")}
+         <button type="button" class="chip alt" data-setcat="">ОТМЕНА</button></div>`
+    : `<div class="lb">РАЗЛОЖИ ПО ПОЛКАМ</div>
+       <div class="chips">${strays.map(([k,v]) =>
+         `<button type="button" class="chip" data-stray="${esc(k)}">${esc(v.label)}
+            <em>${money(v.sum)}</em></button>`).join("")}</div>`;
+
   const un = byCat["БЕЗ НАЗВАНИЯ"];
   $("catNote").textContent = un
-    ? `Категория берётся из названия магазина. ${un.n} трат на ${money(un.sum)} пришли `
-      + `без названия — подпиши их, и они разойдутся по полкам сами.`
-    : "Категория берётся из названия магазина; карман WARDROBE и PLEASURE задаёт её сам, "
-      + "если по названию ничего не понятно.";
+    ? `Полка берётся из названия магазина, и то, что ты выбрал руками, она запоминает `
+      + `навсегда. ${un.n} трат на ${money(un.sum)} пришли без названия — подпиши их, `
+      + `и они разойдутся сами.`
+    : strays.length
+    ? `Полка берётся из названия магазина. Эти она пока не знает — ткни, выбери полку, `
+      + `и она запомнит магазин навсегда, вместе с прошлыми тратами в нём.`
+    : "Полка берётся из названия магазина и из того, что ты выбрал руками. "
+      + "Поменять можно в самой трате — тапни по ней.";
 
   /* ---- how much can be spent ---- */
   const full = Number(P.daily) + Number(P.wardrobe) + Number(P.pleasure)
@@ -1237,6 +1322,15 @@ $("roll").addEventListener("click", e => {
   if((el = hit("[data-note]"))){ $("note").value = el.dataset.note; return focusSoft($("amt")); }
   if(hit("[data-zero]")) return zeroDay();
   if((el = hit("[data-win]"))){ win = el.dataset.win; return render(); }
+  if((el = hit("[data-stray]"))){ catPick = el.dataset.stray; return render(); }
+  if((el = hit("[data-setcat]"))){
+    const shop = catPick, pick = el.dataset.setcat;
+    catPick = null;
+    if(!pick || !shop) return render();
+    const label = (txWide.find(t => shopKey(t.note) === shop) || {}).note || shop;
+    say(label.toUpperCase() + " — ТЕПЕРЬ " + pick);
+    return learnCat(label, pick);
+  }
 });
 
 [...document.querySelectorAll("#seg button")].forEach(b=>{
@@ -1506,6 +1600,13 @@ function knownPeople(){
 
 const partsSum = () => ed.parts.reduce((s,p) => s + (Number(p.a) || 0), 0);
 
+// Which shelf this spend sits on right now: what was just picked, else its own
+// override, else whatever the shop name resolves to.
+const edCat = () => ed.pick || ed.cat
+  || catOfName(ed.note)
+  || (ed.pocket === "wardrobe" ? "ОДЕЖДА"
+    : ed.pocket === "pleasure" ? "РАЗВЛЕЧЕНИЯ" : null);
+
 // A split the user has hand-tuned must survive adding one more person, so an
 // even re-split only happens when the shares are even to begin with.
 function looksEven(){
@@ -1535,7 +1636,11 @@ function openEdit(id){
          day: t.day, source: t.source,
          locked: list.some(e => e.s),
          parts: list.map(e => ({w: e.w || "", a: Number(e.a) || 0, s: !!e.s})),
-         withMe: true, even: list.length === 0 };
+         withMe: true, even: list.length === 0,
+         cat: t.cat || null, pick: null,
+         // a shop worth remembering is one with a name; a nameless spend can
+         // only ever be filed on its own
+         remember: !!(t.note || "").trim() };
   delArm = false;
   renderEdit();
   $("edit").showModal();
@@ -1561,6 +1666,18 @@ function renderEdit(){
     <div class="shLb">ЗА ЧТО</div>
     <input class="shIn" id="eNote" maxlength="40" placeholder="за что"
       value="${esc(ed.note)}">
+
+    <div class="shLb">ПОЛКА</div>
+    <div class="shWho">${CATS.map(c => `<button type="button" data-cat="${esc(c)}"
+      class="${edCat() === c ? "pickOn" : ""}">${c}</button>`).join("")}</div>
+    <div class="shFine">${(() => {
+      const name = (ed.note || "").trim();
+      if(!name) return "Без названия полку не запомнить — выбор ляжет только на эту трату.";
+      if(!ed.remember) return `Только на эту трату. <u data-rem="1">Запомнить «${
+        esc(name)}»</u>`;
+      return `Запомню «${esc(name)}» навсегда — вместе с прошлыми тратами в нём. `
+        + `<u data-rem="1">Только эту трату</u>`;
+    })()}</div>
 
     <div class="shLb">КУДА</div>
     <div class="shSeg">${[["daily","DAILY"],["wardrobe","WARDROBE"],["pleasure","PLEASURE"]]
@@ -1650,6 +1767,15 @@ async function saveEdit(){
   const t = tx.find(x => x.id === ed.id); if(!t) return;
   const body = {amount, note: ed.note.trim() || null, pocket: ed.pocket, day: ed.day};
   if(!ed.locked) body.debts = parts;
+  // A shelf picked for a named shop becomes the shop's rule, and the row's own
+  // override is cleared — otherwise the two would disagree the next time the
+  // rule changed. Unnamed, or "just this one", and it stays on the row.
+  const shopName = ed.note.trim();
+  let learn = null;
+  if(ed.pick){
+    if(ed.remember && shopName){ learn = ed.pick; body.cat = null; }
+    else body.cat = ed.pick;
+  }
   const snap = JSON.parse(JSON.stringify(t));
   saving = true;
   Object.assign(t, body); render();
@@ -1659,9 +1785,12 @@ async function saveEdit(){
     const w = txWide.find(x => x.id === ed.id);
     if(w) Object.assign(w, {day: body.day, pocket: body.pocket,
                             note: body.note, amount: body.amount,
+                            cat: body.cat !== undefined ? body.cat : w.cat,
                             debts: body.debts || w.debts});
+    if(learn) await learnCat(shopName, learn);
     await refreshAccounts(); render();
-    say("СОХРАНЕНО · " + money(amount) + (owed ? " · ДОЛЖНЫ " + money(owed) : ""));
+    say("СОХРАНЕНО · " + money(amount) + (owed ? " · ДОЛЖНЫ " + money(owed) : "")
+        + (learn ? " · " + shopName.toUpperCase() + " = " + learn : ""));
     $("edit").close(); ed = null;
   }catch(e){
     Object.assign(t, snap); render();
@@ -1688,6 +1817,11 @@ $("edit").addEventListener("click", e => {
   const hit = s => e.target.closest(s); let el;
   if(hit("[data-x]")){ $("edit").close(); ed = null; return; }
   if((el = hit("[data-pk]"))){ ed.pocket = el.dataset.pk; return renderEdit(); }
+  if((el = hit("[data-cat]"))){
+    ed.pick = ed.pick === el.dataset.cat ? null : el.dataset.cat;
+    return renderEdit();
+  }
+  if(hit("[data-rem]")){ ed.remember = !ed.remember; return renderEdit(); }
   if((el = hit("[data-day]"))) return shiftDay(+el.dataset.day);
   if((el = hit("[data-who]"))) return toggleWho(el.dataset.who);
   if(hit("[data-add]")){
