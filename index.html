@@ -242,6 +242,67 @@ dialog::backdrop{background:rgba(0,0,0,.65)}
 dialog textarea{width:100%;background:var(--paper-2);color:var(--ink);
   border:1px solid var(--ink);padding:7px;font-family:inherit;font-size:11px;resize:none}
 
+/* ---- edit sheet ---- */
+dialog.sheet{position:fixed;inset:auto 0 0 0;width:100%;max-width:none;margin:0;
+  border:none;border-top:2px solid var(--ink);background:var(--paper);color:var(--ink);
+  padding:14px 16px calc(18px + env(safe-area-inset-bottom,0px));
+  max-height:90vh;overflow:auto;font-size:12px}
+dialog.sheet::backdrop{background:rgba(0,0,0,.6)}
+.shHead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;
+  padding-bottom:11px;border-bottom:1px dashed var(--rule)}
+.shHead b{font-size:15px;display:block;overflow:hidden;text-overflow:ellipsis;
+  white-space:nowrap}
+.shHead em{font-style:normal;font-size:9.5px;letter-spacing:.14em;color:var(--quiet);
+  display:block;margin-top:5px}
+.shX{background:none;border:1px solid var(--rule);color:var(--quiet);
+  width:36px;height:36px;flex:none;font-size:13px;cursor:pointer;font-family:inherit}
+.shLb{font-size:9.5px;letter-spacing:.2em;color:var(--quiet);margin:15px 0 7px}
+.shAmt{display:flex;align-items:baseline;gap:7px;border-bottom:1px solid var(--ink);
+  padding-bottom:5px}
+.shAmt span{font-size:19px;color:var(--quiet)}
+.shAmt input{flex:1;min-width:0;border:none;background:none;color:var(--ink);
+  font-family:inherit;font-size:31px;letter-spacing:-.02em;padding:0;outline:none}
+.shIn{width:100%;border:1px solid var(--rule);background:none;color:var(--ink);
+  font-family:inherit;font-size:14px;padding:10px;outline:none}
+.shIn:focus{border-color:var(--ink)}
+.shSeg{display:flex;gap:5px}
+.shSeg button{flex:1;font-size:9.5px;letter-spacing:.1em;padding:12px 0;cursor:pointer;
+  border:1px solid var(--rule);background:none;color:#52504B;font-family:inherit}
+.shSeg button.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.shDay{display:flex;align-items:center;gap:6px}
+.shDay button{border:1px solid var(--rule);background:none;color:#52504B;
+  padding:10px 15px;font-size:13px;cursor:pointer;font-family:inherit}
+.shDay span{flex:1;text-align:center;font-size:11px;letter-spacing:.14em}
+.shWho{display:flex;flex-wrap:wrap;gap:5px}
+.shWho button{border:1px solid var(--rule);background:none;color:#52504B;
+  font-family:inherit;font-size:10.5px;letter-spacing:.08em;padding:9px 11px;cursor:pointer}
+.shWho button.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.shWho button.alt{border-style:dashed}
+.shPart{display:flex;gap:6px;align-items:center;margin-top:6px}
+.shPart input{border:1px solid var(--rule);background:none;color:var(--ink);
+  font-family:inherit;font-size:14px;padding:9px;outline:none;min-width:0}
+.shPart input:focus{border-color:var(--ink)}
+.shPart .nm{flex:1}
+.shPart .pa{width:92px;text-align:right}
+.shPart input:disabled{color:var(--faint);border-style:dashed}
+.shPart button{border:1px solid var(--rule);background:none;color:#8A8780;
+  padding:9px 11px;cursor:pointer;font-family:inherit}
+.shSum{display:flex;justify-content:space-between;align-items:baseline;
+  font-size:10px;letter-spacing:.14em;color:var(--quiet);padding:5px 0}
+.shSum.top{border-top:1px dashed var(--rule);margin-top:13px;padding-top:11px}
+.shSum b{font-size:16px;color:var(--ink);letter-spacing:0}
+.shBtns{display:flex;gap:6px;margin-top:17px;position:sticky;bottom:0;
+  background:var(--paper);padding:11px 0 0;box-shadow:0 -12px 16px 6px var(--paper)}
+.shAdd{font-size:9.5px;letter-spacing:.2em;color:var(--faint);margin:13px 0 7px}
+.shBtns button{font-family:inherit;font-size:11px;letter-spacing:.14em;
+  padding:15px 0;cursor:pointer}
+.shSave{flex:1;background:var(--ink);color:var(--paper);border:1px solid var(--ink)}
+.shDel{flex:0 0 42%;background:none;color:var(--stamp);border:1px solid var(--stamp)}
+.shWarn{font-size:10px;letter-spacing:.08em;color:var(--stamp);margin-top:9px}
+.shLock{font-size:10px;letter-spacing:.08em;color:var(--quiet);line-height:1.6}
+.ln[data-edit]{cursor:pointer}
+.ln[data-edit]:active{background:var(--paper-2)}
+
 @keyframes feed{from{transform:translateY(14px);opacity:0}to{transform:none;opacity:1}}
 .fresh{animation:feed .34s cubic-bezier(.2,.75,.3,1) both}
 @keyframes flick{0%{opacity:0}22%{opacity:.4}38%{opacity:.1}58%{opacity:.8}72%{opacity:.35}
@@ -400,9 +461,10 @@ dialog textarea{width:100%;background:var(--paper-2);color:var(--ink);
 </div>
 
 <dialog id="dlg"></dialog>
+<dialog id="edit" class="sheet"></dialog>
 
 <script>
-const BUILD = "2026-11-26-1120";          // bumped on every deploy
+const BUILD = "2026-11-28-1840";          // bumped on every deploy
 const SUPABASE_URL = "https://helajsuxtjzxfcbwjdqw.supabase.co";
 const SUPABASE_KEY = "sb_publishable_TD2HOG6IkwkuYaaLfs6dhg_LaZZCmek";
 const SKIM = 0.3;                       // share of an underspent day that is banked
@@ -515,7 +577,7 @@ async function load(){
   [tx, txWide, inbox, accounts, debts] = await Promise.all([
     api("spend_tx?select=*&day=gte."+P.starts+"&day=lte."+P.ends
         +"&order=day.desc,created_at.desc"),
-    api("spend_tx?select=id,day,pocket,note,amount,source&day=gte."+back(180)
+    api("spend_tx?select=id,day,pocket,note,amount,source,debts&day=gte."+back(180)
         +"&order=day.desc"),
     api("spend_inbox?select=*&status=eq.new&order=occurred_at.desc"),
     api("spend_accounts?select=*&order=sort"),
@@ -749,7 +811,7 @@ function render(){
         if(x.source==="wallet") extra.push("КАРТА");
         if(potMode) extra.push(lblWk(x.day));
         if(owedIn(x)>0) extra.push("СПЛИТ " + money(owedIn(x)));
-        return `<div class="ln"><u>${esc(x.note) || "БЕЗ НАЗВАНИЯ"}${
+        return `<div class="ln" data-edit="${esc(x.id)}"><u>${esc(x.note) || "БЕЗ НАЗВАНИЯ"}${
           extra.length ? `<em>${extra.join(" · ")}</em>` : ""}</u>
           <b>${money(Number(x.amount))}</b>
           <button type="button" class="x" data-kill="${esc(x.id)}"
@@ -1140,6 +1202,7 @@ $("roll").addEventListener("click", e => {
     return renderUnfiled();
   }
   if((el = hit("[data-kill]")))   return killTx(el.dataset.kill);
+  if((el = hit("[data-edit]")))   return openEdit(el.dataset.edit);
   if((el = hit("[data-settle]"))) return settle(el.dataset.settle);
   if((el = hit("[data-pot]"))){ setPocket(el.dataset.pot);
     return window.scrollTo({top:0, behavior:"smooth"}); }
@@ -1403,6 +1466,244 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener("focus", () => refresh(false));
 setInterval(() => { if(document.visibilityState === "visible") refresh(false); }, 45000);
+
+
+// ------------------------------------------------------------ edit a spend
+// One sheet for everything a spend can be wrong about: the amount a petrol
+// pump only guessed, the pocket, the day it really happened, and who at the
+// table owes a share of it. Picking the people IS the split: the bill divides
+// evenly between them and you the moment you tap a name.
+let ed = null, delArm = false;
+
+function knownPeople(){
+  const seen = {}, out = [];
+  const add = n => { n = (n || "").trim();
+    if(n && !seen[n.toLowerCase()]){ seen[n.toLowerCase()] = 1; out.push(n); } };
+  debts.forEach(d => add(d.person));
+  tx.forEach(t => (Array.isArray(t.debts) ? t.debts : []).forEach(e => add(e.w)));
+  txWide.forEach(t => (Array.isArray(t.debts) ? t.debts : []).forEach(e => add(e.w)));
+  return out.slice(0, 7);
+}
+
+const partsSum = () => ed.parts.reduce((s,p) => s + (Number(p.a) || 0), 0);
+
+// A split the user has hand-tuned must survive adding one more person, so an
+// even re-split only happens when the shares are even to begin with.
+function looksEven(){
+  const open = ed.parts.filter(p => !p.s);
+  if(open.length < 2) return true;
+  return open.every(p => Math.abs((Number(p.a)||0) - (Number(open[0].a)||0)) < 0.02);
+}
+
+function evenOut(){
+  if(!ed.even || !ed.parts.length) return;
+  const heads = ed.parts.length + (ed.withMe ? 1 : 0);
+  const share = Math.floor((ed.amount / heads) * 100) / 100;
+  ed.parts.forEach(p => { if(!p.s) p.a = share; });
+  if(ed.withMe) return;
+  // none of it is yours, so the odd penny goes to the last share, not to you
+  const open = ed.parts.filter(p => !p.s);
+  if(!open.length) return;
+  const rest = Math.round((ed.amount - partsSum()) * 100) / 100;
+  const last = open[open.length - 1];
+  last.a = Math.round((last.a + rest) * 100) / 100;
+}
+
+function openEdit(id){
+  const t = tx.find(x => x.id === id); if(!t) return;
+  const list = Array.isArray(t.debts) ? t.debts : [];
+  ed = { id, amount: Number(t.amount), note: t.note || "", pocket: t.pocket,
+         day: t.day, source: t.source,
+         locked: list.some(e => e.s),
+         parts: list.map(e => ({w: e.w || "", a: Number(e.a) || 0, s: !!e.s})),
+         withMe: true, even: list.length === 0 };
+  delArm = false;
+  renderEdit();
+  $("edit").showModal();
+}
+
+function renderEdit(){
+  if(!ed) return;
+  const chips = knownPeople(), picked = {};
+  ed.parts.forEach(p => picked[(p.w || "").trim().toLowerCase()] = 1);
+  const dis = ed.locked ? " disabled" : "";
+  $("edit").innerHTML = `
+    <div class="shHead">
+      <span><b>${esc(ed.note) || "БЕЗ НАЗВАНИЯ"}</b>
+        <em>${lblWk(ed.day)}${ed.source === "wallet" ? " · С КАРТЫ" : ""}</em></span>
+      <button type="button" class="shX" data-x="1" aria-label="закрыть">✕</button>
+    </div>
+
+    <div class="shLb">СУММА</div>
+    <div class="shAmt"><span>£</span>
+      <input id="eAmt" inputmode="decimal" aria-label="сумма"
+        value="${ed.amount.toFixed(2)}"></div>
+
+    <div class="shLb">ЗА ЧТО</div>
+    <input class="shIn" id="eNote" maxlength="40" placeholder="за что"
+      value="${esc(ed.note)}">
+
+    <div class="shLb">КУДА</div>
+    <div class="shSeg">${[["daily","DAILY"],["wardrobe","WARDROBE"],["pleasure","PLEASURE"]]
+      .map(p => `<button type="button" data-pk="${p[0]}"
+        class="${ed.pocket === p[0] ? "on" : ""}">${p[1]}</button>`).join("")}</div>
+
+    <div class="shLb">ДЕНЬ</div>
+    <div class="shDay">
+      <button type="button" data-day="-1" aria-label="раньше">←</button>
+      <span>${lblWk(ed.day)}</span>
+      <button type="button" data-day="1" aria-label="позже">→</button></div>
+
+    <div class="shLb">КТО ЕЩЁ БЫЛ</div>
+    ${ed.locked
+      ? `<div class="shLock">ЧАСТЬ ДОЛГА УЖЕ ЗАКРЫТА,<br>ПОЭТОМУ РАЗБИВКА НЕ МЕНЯЕТСЯ</div>`
+      : ""}
+
+    ${ed.parts.map((p,i) => `
+      <div class="shPart">
+        <input class="nm" data-pw="${i}" maxlength="14" placeholder="кто"
+          value="${esc(p.w)}" aria-label="кто должен"${p.s ? " disabled" : dis}>
+        <input class="pa" data-pa="${i}" inputmode="decimal"
+          value="${(Number(p.a) || 0).toFixed(2)}" aria-label="сколько должен"${
+          p.s ? " disabled" : dis}>
+        ${p.s ? `<button type="button" disabled>✓</button>`
+              : (ed.locked ? "" : `<button type="button" data-pd="${i}">×</button>`)}
+      </div>`).join("")}
+
+    ${ed.locked ? "" : `
+      ${ed.parts.length ? `<div class="shAdd">ДОБАВИТЬ</div>` : ""}
+      <div class="shWho">
+        ${chips.filter(n => !picked[n.toLowerCase()])
+          .map(n => `<button type="button" data-who="${esc(n)}">${esc(n)}</button>`).join("")}
+        <button type="button" class="alt" data-add="1">+ КТО-ТО ЕЩЁ</button>
+      </div>
+      ${ed.parts.length ? `<div class="shWho" style="margin-top:6px">
+        <button type="button" class="alt" data-me="1">${
+          ed.withMe ? "Я НЕ БРАЛ" : "Я ТОЖЕ БРАЛ"}</button>
+        <button type="button" class="alt" data-even="1">ПОРОВНУ</button></div>` : ""}`}
+
+    <div class="shSum top"><span>ТВОЯ ДОЛЯ · В БЮДЖЕТ</span><b id="eMine">—</b></div>
+    <div class="shSum"><span>ВЕРНУТ ТЕБЕ</span><b id="eBack">—</b></div>
+    <div class="shWarn" id="eWarn" hidden>ДОЛГИ БОЛЬШЕ САМОЙ ТРАТЫ</div>
+
+    <div class="shBtns">
+      <button type="button" class="shDel" data-del="1">УДАЛИТЬ</button>
+      <button type="button" class="shSave" data-save="1">СОХРАНИТЬ</button>
+    </div>`;
+  paintSums();
+}
+
+function paintSums(){
+  if(!ed) return;
+  const back = partsSum(), mine = Math.round((ed.amount - back) * 100) / 100;
+  const m = $("eMine"), b = $("eBack"), w = $("eWarn");
+  if(m) m.textContent = money(mine);
+  if(b) b.textContent = money(back);
+  if(w) w.hidden = back <= ed.amount + 0.001;
+  [...document.querySelectorAll("#edit .pa")].forEach(inp => {
+    if(document.activeElement !== inp)
+      inp.value = (Number(ed.parts[+inp.dataset.pa].a) || 0).toFixed(2);
+  });
+}
+
+function toggleWho(n){
+  const i = ed.parts.findIndex(p => (p.w || "").trim().toLowerCase() === n.toLowerCase());
+  const even = looksEven();
+  if(i >= 0){ if(ed.parts[i].s) return; ed.parts.splice(i, 1); }
+  else ed.parts.push({w: n, a: 0, s: false});
+  ed.even = even; evenOut(); renderEdit();
+}
+
+function shiftDay(dir){
+  const i = DAYS.indexOf(ed.day); if(i < 0) return;
+  ed.day = DAYS[Math.min(Math.max(i + dir, 0), DAYS.length - 1)];
+  renderEdit();
+}
+
+async function saveEdit(){
+  if(!ed || saving) return;
+  const amount = Math.round(ed.amount * 100) / 100;
+  if(!(amount > 0)) return say("СУММА ДОЛЖНА БЫТЬ БОЛЬШЕ НУЛЯ", true);
+  const parts = ed.parts.filter(p => (Number(p.a) || 0) > 0)
+    .map(p => ({a: Math.round(Number(p.a) * 100) / 100, w: (p.w || "").trim(), s: !!p.s}));
+  const owed = parts.reduce((s,p) => s + p.a, 0);
+  if(owed > amount + 0.001) return say("ДОЛГИ БОЛЬШЕ САМОЙ ТРАТЫ", true);
+  const t = tx.find(x => x.id === ed.id); if(!t) return;
+  const body = {amount, note: ed.note.trim() || null, pocket: ed.pocket, day: ed.day};
+  if(!ed.locked) body.debts = parts;
+  const snap = JSON.parse(JSON.stringify(t));
+  saving = true;
+  Object.assign(t, body); render();
+  say("СОХРАНЯЮ…");
+  try{
+    await api("spend_tx?id=eq." + ed.id, {method: "PATCH", body: JSON.stringify(body)});
+    const w = txWide.find(x => x.id === ed.id);
+    if(w) Object.assign(w, {day: body.day, pocket: body.pocket,
+                            note: body.note, amount: body.amount,
+                            debts: body.debts || w.debts});
+    await refreshAccounts(); render();
+    say("СОХРАНЕНО · " + money(amount) + (owed ? " · ДОЛЖНЫ " + money(owed) : ""));
+    $("edit").close(); ed = null;
+  }catch(e){
+    Object.assign(t, snap); render();
+    say("НЕ СОХРАНЕНО · " + e.message, true);
+  }finally{ saving = false; }
+}
+
+function delFromEdit(){
+  const b = document.querySelector("#edit .shDel"); if(!b) return;
+  if(!delArm){
+    delArm = true; b.textContent = "ТОЧНО УДАЛИТЬ?";
+    setTimeout(() => { delArm = false;
+      const bb = document.querySelector("#edit .shDel");
+      if(bb) bb.textContent = "УДАЛИТЬ"; }, 3000);
+    return;
+  }
+  const id = ed.id;
+  $("edit").close(); ed = null; delArm = false;
+  killTx(id);
+}
+
+$("edit").addEventListener("click", e => {
+  if(!ed) return;
+  const hit = s => e.target.closest(s); let el;
+  if(hit("[data-x]")){ $("edit").close(); ed = null; return; }
+  if((el = hit("[data-pk]"))){ ed.pocket = el.dataset.pk; return renderEdit(); }
+  if((el = hit("[data-day]"))) return shiftDay(+el.dataset.day);
+  if((el = hit("[data-who]"))) return toggleWho(el.dataset.who);
+  if(hit("[data-add]")){
+    const even = looksEven();
+    ed.parts.push({w: "", a: 0, s: false}); ed.even = even; evenOut(); renderEdit();
+    const last = [...document.querySelectorAll("#edit .nm")].pop();
+    if(last) focusSoft(last);
+    return;
+  }
+  if(hit("[data-me]")){ ed.withMe = !ed.withMe; ed.even = true; evenOut();
+    return renderEdit(); }
+  if(hit("[data-even]")){ ed.even = true; evenOut(); return renderEdit(); }
+  if((el = hit("[data-pd]"))){ const even = looksEven();
+    ed.parts.splice(+el.dataset.pd, 1); ed.even = even;
+    evenOut(); return renderEdit(); }
+  if(hit("[data-del]")) return delFromEdit();
+  if(hit("[data-save]")) return saveEdit();
+});
+
+$("edit").addEventListener("input", e => {
+  if(!ed) return;
+  const t = e.target;
+  if(t.id === "eAmt"){
+    const v = num(t.value);
+    if(v != null){ ed.amount = v; evenOut(); paintSums(); }
+    return;
+  }
+  if(t.id === "eNote"){ ed.note = t.value; return; }
+  if(t.dataset.pw != null){ ed.parts[+t.dataset.pw].w = t.value; return; }
+  if(t.dataset.pa != null){
+    ed.even = false;
+    ed.parts[+t.dataset.pa].a = num(t.value) || 0;
+    paintSums();
+  }
+});
 
 // ------------------------------------------------------------------ gate
 function showGate(msg){
