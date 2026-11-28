@@ -82,6 +82,9 @@ section{scroll-margin-top:var(--headH,96px)}
 /* a debt is recognised by where it came from, so that line gets a row of its
    own rather than being cut off at "Devil Of Brook…" beside the name */
 #debtRows .ln u em{display:block;margin:3px 0 0;overflow:hidden;text-overflow:ellipsis}
+/* same for the one account that carries a card rate — it has two numbers to
+   show and they do not fit beside the name */
+.ln u.two em{display:block;margin:3px 0 0;margin-left:0}
 .ln b{font-weight:400;white-space:nowrap}
 .ln b.out{color:var(--stamp)}
 .ln.q u{flex:none;color:var(--quiet);font-size:10.5px;letter-spacing:.12em}
@@ -467,7 +470,7 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.6)}
 <dialog id="edit" class="sheet"></dialog>
 
 <script>
-const BUILD = "2026-11-28-2135";          // bumped on every deploy
+const BUILD = "2026-11-28-2210";          // bumped on every deploy
 const SUPABASE_URL = "https://helajsuxtjzxfcbwjdqw.supabase.co";
 const SUPABASE_KEY = "sb_publishable_TD2HOG6IkwkuYaaLfs6dhg_LaZZCmek";
 const SKIM = 0.3;                       // share of an underspent day that is banked
@@ -539,6 +542,12 @@ let inboxCur = {};                      // id -> currency the import guessed wro
 let win = "30", withLoan = false, calcTouched = false, rateTouched = false;
 
 const toGBP = (a, c) => a / (fx[c] || 1);
+// What a foreign account is really worth in pounds. The market rate is what a
+// bank would quote; the card charges its own spread on top, so every pound
+// spent off this balance eats more of it than the market says.
+const spread  = a => 1 + (Number(a.fx_markup) || 0);
+const accGBP  = a => toGBP(Number(a.balance), a.currency) / spread(a);
+const accRate = a => (fx[a.currency] || 1) * spread(a);
 const potCap = k => k==="wardrobe" ? Number(P.wardrobe) : Number(P.pleasure);
 const inPeriod = t => t.day >= P.starts && t.day <= P.ends;
 const dailyOf = d => tx.filter(t => t.pocket==="daily" && t.day===d);
@@ -612,7 +621,7 @@ function engine(){
 }
 
 function balanceView(){
-  const g = a => toGBP(Number(a.balance), a.currency);
+  const g = a => accGBP(a);
   const sum = f => accounts.filter(f).reduce((s,a)=>s+g(a), 0);
   const owedMe = debts.filter(d=>d.direction==="they_owe_me")
                       .reduce((s,d)=>s+toGBP(Number(d.amount), d.currency), 0);
@@ -836,11 +845,14 @@ function render(){
   $("accounts").innerHTML = accounts.map(a=>{
     const bits = [];
     if(a.currency!=="GBP") bits.push(money(Number(a.balance), a.currency));
+    if(Number(a.fx_markup) > 0)
+      bits.push("КУРС КАРТЫ " + accRate(a).toFixed(4)
+        + " · +" + (Number(a.fx_markup)*100).toFixed(1).replace(".0","") + "%");
     if(!a.spendable) bits.push(a.circuit==="loan" ? "LOAN"
       : a.kind==="cash" ? "РЕЗЕРВ" : "ПОДУШКА");
-    return `<div class="ln"><u>${esc(a.name)}${
+    return `<div class="ln"><u${Number(a.fx_markup) > 0 ? ' class="two"' : ""}>${esc(a.name)}${
       bits.length ? `<em>${bits.join(" · ")}</em>` : ""}</u>
-      <b>${money(toGBP(Number(a.balance), a.currency))}</b></div>`;
+      <b>${money(accGBP(a))}</b></div>`;
   }).join("");
   $("balSums").innerHTML =
     `<div class="ln q"><u>МОЖНО ТРАТИТЬ</u><i></i><b${B.spendable<0?' class="out"':""}>${
@@ -851,7 +863,7 @@ function render(){
   accounts.forEach(a=>{ const c=a.currency;
     by[c] = by[c] || {native:0, gbp:0};
     by[c].native += Number(a.balance);
-    by[c].gbp    += toGBP(Number(a.balance), a.currency); });
+    by[c].gbp    += accGBP(a); });
   $("byCur").innerHTML = Object.entries(by).map(([c,v])=>
     `<div class="ln"><u>${c}${c!=="GBP" ? `<em>${(fx[c]||1).toFixed(4)} за £</em>` : ""}</u>
       <b>${money(v.native, c)}${c!=="GBP" ? " · " + money(v.gbp) : ""}</b></div>`).join("");
