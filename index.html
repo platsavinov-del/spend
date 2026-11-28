@@ -125,6 +125,13 @@ section{scroll-margin-top:var(--headH,96px)}
   background:none;color:#52504B;padding:10px 0;cursor:pointer}
 .unf .ub button.skip{flex:0 0 40px}
 .unf .ub button:active{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+/* money coming in, not a spend waiting to be filed: double rule so the two
+   kinds of card are told apart before the words are read */
+.unf.inc{border-style:double;border-width:3px}
+.unf.inc .ub button[data-got]{border-color:var(--ink);color:var(--ink);
+  box-shadow:inset 0 0 0 1px var(--ink)}
+.unf.inc .ub button.skip{flex:0 0 64px}
+.unf.inc .ub button[data-never]{flex:0 0 40px}
 
 .bar{height:6px;background:#D8D2C4;margin:11px 0 7px;position:relative;overflow:hidden}
 .bar i{position:absolute;inset:0 auto 0 0;background:var(--ink);
@@ -353,6 +360,7 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.6)}
       <div class="chips" id="heroChips"></div>
       <div class="strip" id="strip"></div>
       <div class="stripNote" id="stripNote"></div>
+      <div id="incoming"></div>
       <div id="unfiled"></div>
       <div class="chips" id="quick"></div>
       <div id="items"></div>
@@ -477,7 +485,7 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.6)}
 <dialog id="edit" class="sheet"></dialog>
 
 <script>
-const BUILD = "2026-11-28-2305";          // bumped on every deploy
+const BUILD = "2026-11-28-2345";          // bumped on every deploy
 const SUPABASE_URL = "https://helajsuxtjzxfcbwjdqw.supabase.co";
 const SUPABASE_KEY = "sb_publishable_TD2HOG6IkwkuYaaLfs6dhg_LaZZCmek";
 const SKIM = 0.3;                       // share of an underspent day that is banked
@@ -542,6 +550,7 @@ async function api(path, opts={}){
 
 // ------------------------------------------------------------------ state
 let P=null, tx=[], txWide=[], inbox=[], accounts=[], debts=[], conf={}, cats={};
+let income = [];                        // top-ups already answered for
 let fx = {GBP:1}, fxDate = null;
 let DAYS=[], target=null, pinned=false, shownNum=null, shownNet=null;
 let draft=[], pocket="daily", curIdx=0, newDir="they_owe_me", newCurIdx=0;
@@ -607,6 +616,8 @@ async function load(){
        conf = Object.fromEntries(c.map(r=>[r.key, r.value])); }catch(e){ conf = {}; }
   try{ const r = await api("spend_cats?select=merchant,cat");
        cats = Object.fromEntries(r.map(x=>[x.merchant, x.cat])); }catch(e){}
+  try{ income = await api("spend_income?select=account_id,due,amount,status"); }
+  catch(e){ income = []; }
 }
 
 // Remember, for good, which shelf a shop belongs on. Optimistic: the bars
@@ -757,6 +768,81 @@ function setPocket(k){
   render();
 }
 
+// ------------------------------------------------------------------ income
+// The app has always known when money is due — it just never asked whether it
+// came. A due date is the account's day of month, clamped so that a 31st still
+// lands inside February.
+const dueISO = (y, m, day) => {
+  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m, Math.min(day, last))).toISOString().slice(0, 10);
+};
+// 1 день, 2 дня, 5 дней — but also 21 день and 11 дней, which a naive
+// "less than five" test gets wrong
+const plural = (n, one, few, many) => {
+  const t = n % 10, h = n % 100;
+  return (h >= 11 && h <= 14) ? many : t === 1 ? one : (t >= 2 && t <= 4) ? few : many;
+};
+const snoozeKey = (id, due) => "snooze:" + id + ":" + due;
+function snoozedToday(id, due){
+  try{ return localStorage.getItem(snoozeKey(id, due)) === todayISO(); }catch(e){ return false; }
+}
+
+function dueIncome(){
+  const today = todayISO(), since = conf.income_since || null, out = [];
+  const now = new Date(today + "T12:00:00Z");
+  accounts.forEach(a => {
+    const day = Number(a.tops_up_day);
+    if(!day || !(Number(a.tops_up) > 0)) return;
+    for(let k = 0; k <= 3; k++){                 // this month and three back
+      const due = dueISO(now.getUTCFullYear(), now.getUTCMonth() - k, day);
+      if(due > today) continue;                  // not expected yet
+      if(since && due < since) continue;         // before the app started asking
+      if(income.some(r => r.account_id === a.id && r.due === due)) continue;
+      if(snoozedToday(a.id, due)) continue;
+      out.push({acc: a, due});
+    }
+  });
+  return out.sort((x, y) => x.due < y.due ? -1 : 1);
+}
+
+function renderIncoming(){
+  const list = P ? dueIncome() : [];
+  $("incoming").innerHTML = list.map(p => {
+    const a = p.acc, c = a.currency;
+    const late = dayRange(p.due, todayISO()).length - 1;
+    return `<div class="unf inc" data-inc="${esc(a.id)}|${p.due}">
+      <div class="uh"><span>${esc(a.name)}</span>
+        <span>${money(Number(a.tops_up), c)}</span></div>
+      <div class="um"><span>ЖДЁМ С ${lbl(p.due)}${
+        late > 0 ? " · " + late + " " + plural(late, "ДЕНЬ", "ДНЯ", "ДНЕЙ") : ""
+      }</span><span class="tagin">ПРИШЛО?</span></div>
+      <input class="inote" inputmode="decimal" aria-label="сколько пришло"
+        value="${Number(a.tops_up).toFixed(2)}">
+      <div class="ub">
+        <button type="button" data-got="1">ПРИШЛО</button>
+        <button type="button" class="skip" data-later="1">ПОЗЖЕ</button>
+        <button type="button" class="skip" data-never="1" aria-label="не придёт">×</button>
+      </div></div>`;
+  }).join("");
+}
+
+async function markIncome(accId, due, amount, status){
+  const a = accounts.find(x => x.id === accId); if(!a) return;
+  const row = {account_id: accId, due, amount: status === "arrived" ? amount : 0,
+               currency: a.currency, status};
+  income.push(row); renderIncoming();
+  say(status === "arrived" ? "ЗАПИСЫВАЮ…" : "ОК, БОЛЬШЕ НЕ СПРОШУ");
+  try{
+    await api("spend_income", {method: "POST", body: JSON.stringify(row)});
+    await refreshAccounts(); render();
+    if(status === "arrived")
+      say(a.name.toUpperCase() + " · ПРИШЛО " + money(amount, a.currency));
+  }catch(e){
+    income = income.filter(r => r !== row); renderIncoming();
+    say("НЕ ЗАПИСАЛОСЬ · " + e.message, true);
+  }
+}
+
 function renderUnfiled(){
   $("unfiled").innerHTML = inbox.map(x=>{
     const c = inboxCur[x.id] || x.currency;
@@ -826,6 +912,7 @@ function render(){
        <span>${lbl(DAYS[DAYS.length-1])}</span>`
     : `<span>${lbl(DAYS[0])}</span><span>${lbl(DAYS[DAYS.length-1])}</span>`;
 
+  renderIncoming();
   renderUnfiled();
 
   /* ---- quick actions ---- */
@@ -1294,6 +1381,18 @@ async function settle(key){
 $("roll").addEventListener("click", e => {
   const hit = s => e.target.closest(s);
   let el;
+  if((el = hit("[data-got],[data-later],[data-never]"))){
+    const card = el.closest("[data-inc]"); if(!card) return;
+    const [accId, due] = card.dataset.inc.split("|");
+    if(el.dataset.later){
+      try{ localStorage.setItem(snoozeKey(accId, due), todayISO()); }catch(err){}
+      renderIncoming(); return say("СПРОШУ ЗАВТРА");
+    }
+    if(el.dataset.never) return markIncome(accId, due, 0, "skipped");
+    const v = num(card.querySelector(".inote").value);
+    if(v == null || v <= 0) return say("СКОЛЬКО ПРИШЛО?", true);
+    return markIncome(accId, due, Math.round(v * 100) / 100, "arrived");
+  }
   if((el = hit("[data-file]"))){
     const holder = el.closest("[data-in]");
     const noteEl = holder.querySelector(".inote");
