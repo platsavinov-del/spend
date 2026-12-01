@@ -495,7 +495,7 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.6)}
 <dialog id="edit" class="sheet"></dialog>
 
 <script>
-const BUILD = "2026-12-01-1210";          // bumped on every deploy
+const BUILD = "2026-12-01-1340";          // bumped on every deploy
 const SUPABASE_URL = "https://helajsuxtjzxfcbwjdqw.supabase.co";
 const SUPABASE_KEY = "sb_publishable_TD2HOG6IkwkuYaaLfs6dhg_LaZZCmek";
 const SKIM = 0.3;                       // share of an underspent day that is banked
@@ -963,10 +963,11 @@ function renderHero(E){
   rollTo($("hero"), value, "hero");
   $("hero").classList.toggle("neg", value < 0);
 
-  // Three figures about the period, in the order they answer a question:
-  // what is still free to spend, what underspending has already banked, and
-  // the two together — because the banked part has not left the account, it is
-  // simply spoken for. ВСЕГО is hidden while it would only repeat В ПЕРИОДЕ.
+  // What the period actually puts away: the plan, set aside off the top before
+  // the daily budget was even worked out, plus whatever underspending has
+  // skimmed on top of it. СКИМ is named on its own beside it, and dropped when
+  // there is no plan, since it would then only repeat ОТЛОЖЕНО.
+  const plan = Number(P.savings_target) || 0, saved = plan + E.skim;
   const spentNow = netOf(target) || 0, any = logged(target);
   $("heroChips").innerHTML = pot
     ? `<span class="chip flat solid">ПОТРАЧЕНО ${money(potSpent(pocket))}</span>
@@ -975,8 +976,8 @@ function renderHero(E){
          any ? "ОСТАЛОСЬ СЕГОДНЯ " + money(row.allow - spentNow) : "ЕЩЁ НИЧЕГО"}</span>
        ${any ? `<span class="chip flat">ПОТРАЧЕНО ${money(spentNow)}</span>` : ""}
        <span class="chip flat">В ПЕРИОДЕ ${money(E.left)}</span>
-       <span class="chip flat">В КОПИЛКЕ ${money(E.skim)}</span>
-       ${E.skim > 0.005 ? `<span class="chip flat">ВСЕГО ${money(E.left + E.skim)}</span>` : ""}
+       <span class="chip flat">ОТЛОЖЕНО ${money(saved)}</span>
+       ${plan > 0.005 ? `<span class="chip flat">СКИМ ${money(E.skim)}</span>` : ""}
        <span class="chip flat">ДЕНЬ ${DAYS.indexOf(target)+1} ИЗ ${DAYS.length}</span>
        ${pinned ? '<button type="button" class="chip" data-unpin="1">← СЕГОДНЯ</button>' : ""}`;
 }
@@ -1091,6 +1092,8 @@ function renderSavings(E, B){
      <div class="ln q"><u>ВСЕГО НАКОПЛЕНО</u><i></i><b>${money(B.cushion + B.loan)}</b></div>
      <div class="ln q"><u>ПЛАН ПЕРИОДА</u><i></i><b>${money(Number(P.savings_target))}</b></div>
      <div class="ln q"><u>СКИММНУТО · 30%</u><i></i><b>${money(E.skim)}</b></div>
+     <div class="ln"><u>ОТЛОЖЕНО ЗА ПЕРИОД</u><b>${
+        money(Number(P.savings_target) + E.skim)}</b></div>
      <div class="sub">${perMonth > 0
         ? "ПРИ ЭТОМ ПЛАНЕ ПОДУШКА ПОЛНАЯ ЧЕРЕЗ "
           + Math.max(Math.ceil((GOAL - B.cushion)/perMonth), 0) + " МЕС."
