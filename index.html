@@ -495,7 +495,7 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.6)}
 <dialog id="edit" class="sheet"></dialog>
 
 <script>
-const BUILD = "2026-12-01-1340";          // bumped on every deploy
+const BUILD = "2026-12-01-1515";          // bumped on every deploy
 const SUPABASE_URL = "https://helajsuxtjzxfcbwjdqw.supabase.co";
 const SUPABASE_KEY = "sb_publishable_TD2HOG6IkwkuYaaLfs6dhg_LaZZCmek";
 const SKIM = 0.3;                       // share of an underspent day that is banked
@@ -597,6 +597,13 @@ const potTx   = k => tx.filter(t => t.pocket===k);
 // your share of it, exactly as a split dinner costs the day yours
 const potSpent= k => potTx(k).reduce((s,t)=>s+netOfTx(t),0);
 const potLeft = k => potCap(k) - potSpent(k);
+// What the period would have put away if it stopped right here: the plan taken
+// off the top, the skim earned so far, and everything in the daily budget and
+// the two pockets that is still unspent. Overspending a pocket subtracts, as it
+// should — this is the whole period's income less what has actually gone.
+const savedNow = E => Number(P.savings_target) + E.skim + E.left
+  + potLeft("wardrobe") + potLeft("pleasure");
+const idleNow  = E => E.left + potLeft("wardrobe") + potLeft("pleasure");
 
 // ------------------------------------------------------------------ loading
 async function loadFx(){
@@ -963,11 +970,7 @@ function renderHero(E){
   rollTo($("hero"), value, "hero");
   $("hero").classList.toggle("neg", value < 0);
 
-  // What the period actually puts away: the plan, set aside off the top before
-  // the daily budget was even worked out, plus whatever underspending has
-  // skimmed on top of it. СКИМ is named on its own beside it, and dropped when
-  // there is no plan, since it would then only repeat ОТЛОЖЕНО.
-  const plan = Number(P.savings_target) || 0, saved = plan + E.skim;
+  const saved = savedNow(E);
   const spentNow = netOf(target) || 0, any = logged(target);
   $("heroChips").innerHTML = pot
     ? `<span class="chip flat solid">ПОТРАЧЕНО ${money(potSpent(pocket))}</span>
@@ -976,8 +979,8 @@ function renderHero(E){
          any ? "ОСТАЛОСЬ СЕГОДНЯ " + money(row.allow - spentNow) : "ЕЩЁ НИЧЕГО"}</span>
        ${any ? `<span class="chip flat">ПОТРАЧЕНО ${money(spentNow)}</span>` : ""}
        <span class="chip flat">В ПЕРИОДЕ ${money(E.left)}</span>
-       <span class="chip flat">ОТЛОЖЕНО ${money(saved)}</span>
-       ${plan > 0.005 ? `<span class="chip flat">СКИМ ${money(E.skim)}</span>` : ""}
+       <span class="chip flat">СОХРАНИЛ БЫ ${money(saved)}</span>
+       <span class="chip flat">СКИМ ${money(E.skim)}</span>
        <span class="chip flat">ДЕНЬ ${DAYS.indexOf(target)+1} ИЗ ${DAYS.length}</span>
        ${pinned ? '<button type="button" class="chip" data-unpin="1">← СЕГОДНЯ</button>' : ""}`;
 }
@@ -1092,8 +1095,8 @@ function renderSavings(E, B){
      <div class="ln q"><u>ВСЕГО НАКОПЛЕНО</u><i></i><b>${money(B.cushion + B.loan)}</b></div>
      <div class="ln q"><u>ПЛАН ПЕРИОДА</u><i></i><b>${money(Number(P.savings_target))}</b></div>
      <div class="ln q"><u>СКИММНУТО · 30%</u><i></i><b>${money(E.skim)}</b></div>
-     <div class="ln"><u>ОТЛОЖЕНО ЗА ПЕРИОД</u><b>${
-        money(Number(P.savings_target) + E.skim)}</b></div>
+     <div class="ln q"><u>ЕЩЁ НЕ ПОТРАЧЕНО</u><i></i><b>${money(idleNow(E))}</b></div>
+     <div class="ln"><u>СОХРАНИЛ БЫ СЕЙЧАС</u><b>${money(savedNow(E))}</b></div>
      <div class="sub">${perMonth > 0
         ? "ПРИ ЭТОМ ПЛАНЕ ПОДУШКА ПОЛНАЯ ЧЕРЕЗ "
           + Math.max(Math.ceil((GOAL - B.cushion)/perMonth), 0) + " МЕС."
