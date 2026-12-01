@@ -495,7 +495,7 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.6)}
 <dialog id="edit" class="sheet"></dialog>
 
 <script>
-const BUILD = "2026-11-29-0145";          // bumped on every deploy
+const BUILD = "2026-12-01-1210";          // bumped on every deploy
 const SUPABASE_URL = "https://helajsuxtjzxfcbwjdqw.supabase.co";
 const SUPABASE_KEY = "sb_publishable_TD2HOG6IkwkuYaaLfs6dhg_LaZZCmek";
 const SKIM = 0.3;                       // share of an underspent day that is banked
@@ -963,6 +963,10 @@ function renderHero(E){
   rollTo($("hero"), value, "hero");
   $("hero").classList.toggle("neg", value < 0);
 
+  // Three figures about the period, in the order they answer a question:
+  // what is still free to spend, what underspending has already banked, and
+  // the two together — because the banked part has not left the account, it is
+  // simply spoken for. ВСЕГО is hidden while it would only repeat В ПЕРИОДЕ.
   const spentNow = netOf(target) || 0, any = logged(target);
   $("heroChips").innerHTML = pot
     ? `<span class="chip flat solid">ПОТРАЧЕНО ${money(potSpent(pocket))}</span>
@@ -971,8 +975,9 @@ function renderHero(E){
          any ? "ОСТАЛОСЬ СЕГОДНЯ " + money(row.allow - spentNow) : "ЕЩЁ НИЧЕГО"}</span>
        ${any ? `<span class="chip flat">ПОТРАЧЕНО ${money(spentNow)}</span>` : ""}
        <span class="chip flat">В ПЕРИОДЕ ${money(E.left)}</span>
+       <span class="chip flat">В КОПИЛКЕ ${money(E.skim)}</span>
+       ${E.skim > 0.005 ? `<span class="chip flat">ВСЕГО ${money(E.left + E.skim)}</span>` : ""}
        <span class="chip flat">ДЕНЬ ${DAYS.indexOf(target)+1} ИЗ ${DAYS.length}</span>
-       <span class="chip flat">В КОПИЛКУ ${money(E.skim)}</span>
        ${pinned ? '<button type="button" class="chip" data-unpin="1">← СЕГОДНЯ</button>' : ""}`;
 }
 
