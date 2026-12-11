@@ -1,3 +1,4 @@
+<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1A1B1C">
@@ -85,7 +86,8 @@ section{scroll-margin-top:var(--headH,96px)}
 .ln u em{font-style:normal;color:var(--faint);font-size:10px;margin-left:7px}
 /* a debt is recognised by where it came from, so that line gets a row of its
    own rather than being cut off at "Devil Of Brook…" beside the name */
-#debtRows .ln u em{display:block;margin:3px 0 0;overflow:hidden;text-overflow:ellipsis}
+#debtRows .ln u em{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+  margin:3px 0 0;overflow:hidden;white-space:normal;line-height:1.45}
 /* same for the one account that carries a card rate — it has two numbers to
    show and they do not fit beside the name */
 .ln u.two em{display:block;margin:3px 0 0;margin-left:0}
@@ -517,7 +519,7 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.6)}
 <dialog id="edit" class="sheet"></dialog>
 
 <script>
-const BUILD = "2026-12-11-0035";          // bumped on every deploy
+const BUILD = "2026-12-11-0120";          // bumped on every deploy
 const SUPABASE_URL = "https://helajsuxtjzxfcbwjdqw.supabase.co";
 const SUPABASE_KEY = "sb_publishable_TD2HOG6IkwkuYaaLfs6dhg_LaZZCmek";
 const SKIM = 0.3;                       // share of an underspent day that is banked
@@ -1115,7 +1117,7 @@ function renderAccounts(B){
     v.native += Number(a.balance); v.gbp += accGBP(a);
   }
   $("byCur").innerHTML = Object.entries(by).map(([c,v]) =>
-    `<div class="ln"><u>${c}${c !== "GBP" ? `<em>${(fx[c]||1).toFixed(4)} за £</em>` : ""}</u>
+    `<div class="ln"><u>${c}${c !== "GBP" ? `<em>ЕЦБ ${(fx[c]||1).toFixed(4)} за £</em>` : ""}</u>
       <b>${money(v.native, c)}${c !== "GBP" ? " · " + money(v.gbp) : ""}</b></div>`).join("");
   $("fxLine").textContent = fxDate ? "КУРСЫ ЕЦБ · " + fxDate : "КУРСЫ НЕДОСТУПНЫ · 1:1";
 }
@@ -1130,7 +1132,7 @@ function renderSavings(E, B){
   $("savRows").innerHTML =
     `<div class="ln"><u>LOAN CIRCUIT</u><b>${money(B.loan)}</b></div>
      <div class="ln"><u>РЕЗЕРВ · НАЛИЧНЫЕ</u><b>${money(B.reserve)}</b></div>
-     <div class="ln q"><u>ВСЕГО НАКОПЛЕНО</u><i></i><b>${money(B.cushion + B.loan)}</b></div>
+     <div class="ln q"><u>ВСЕГО НАКОПЛЕНО</u><i></i><b>${money(B.cushion + B.loan + B.reserve)}</b></div>
      <div class="ln q"><u>ПЛАН ПЕРИОДА</u><i></i><b>${money(Number(P.savings_target))}</b></div>
      <div class="ln q"><u>СКИММНУТО · 30%</u><i></i><b>${money(E.skim)}</b></div>
      <div class="ln q"><u>ЕЩЁ НЕ ПОТРАЧЕНО</u><i></i><b>${money(idleNow(E))}</b></div>
@@ -1254,7 +1256,9 @@ function renderInsights(E, B){
   $("winChips").innerHTML = [["period","ЭТОТ ПЕРИОД"],["30","30 ДНЕЙ"],["180","ПОЛГОДА"]]
     .map(w => `<button type="button" class="chip${win===w[0] ? " solid" : ""}"
       data-win="${w[0]}">${w[1]}</button>`).join("");
-  const list = windowTx();
+  // a "день без трат" marker is a zero-amount row: it is a finished day, not
+  // an unnamed spend, so it has no business in the breakdown or in the nudge
+  const list = windowTx().filter(t => Number(t.amount) > 0);
   const total = list.reduce((s,t)=>s+Number(t.amount), 0);
   const byCat = {};
   list.forEach(t=>{ const c = categorise(t);
@@ -1292,8 +1296,11 @@ function renderInsights(E, B){
   const un = byCat["БЕЗ НАЗВАНИЯ"];
   $("catNote").textContent = un
     ? `Полка берётся из названия магазина, и то, что ты выбрал руками, она запоминает `
-      + `навсегда. ${un.n} трат на ${money(un.sum)} пришли без названия — подпиши их, `
-      + `и они разойдутся сами.`
+      + `навсегда. ` + (un.n % 10 === 1 && un.n % 100 !== 11
+          ? `${un.n === 1 ? "Одна трата" : un.n + " трата"} на ${money(un.sum)} пришла `
+            + `без названия — подпиши её, и она разойдётся сама.`
+          : `${un.n} ${plural(un.n, "трата", "траты", "трат")} на ${money(un.sum)} `
+            + `пришли без названия — подпиши их, и они разойдутся сами.`)
     : strays.length
     ? `Полка берётся из названия магазина. Эти она пока не знает — ткни, выбери полку, `
       + `и она запомнит магазин навсегда, вместе с прошлыми тратами в нём.`
@@ -1375,13 +1382,14 @@ function drawChart(series, months){
     ${goalY > T ? `<line x1="${L}" y1="${goalY.toFixed(1)}" x2="${W-R}"
         y2="${goalY.toFixed(1)}" stroke="#1A1B1C" stroke-width="1" stroke-dasharray="3 3"
         opacity=".55"/>
-      <text x="${W-R}" y="${(goalY-5).toFixed(1)}" text-anchor="end" font-size="9"
-        fill="#7E7B72">ЦЕЛЬ ${money0(GOAL)}</text>` : ""}
+      ` : ""}
     <path d="${area}" fill="url(#hatch)"/>
     <path d="${line}" fill="none" stroke="#1A1B1C" stroke-width="2" stroke-linejoin="round"/>
     ${cross !== null ? `<circle cx="${x(cross).toFixed(1)}" cy="${goalY.toFixed(1)}" r="4.5"
       fill="#ECE8DE" stroke="#1A1B1C" stroke-width="2"/>` : ""}
     <circle cx="${pts[12][0].toFixed(1)}" cy="${pts[12][1].toFixed(1)}" r="4" fill="#1A1B1C"/>
+    ${goalY > T ? `<text x="${L}" y="${(goalY-5).toFixed(1)}" text-anchor="start" font-size="9"
+      fill="#7E7B72">ЦЕЛЬ ${money0(GOAL)}</text>` : ""}
     <text x="${(pts[12][0]-4).toFixed(1)}" y="${(pts[12][1]-9).toFixed(1)}" text-anchor="end"
       font-size="10" fill="#1A1B1C">${money0(series[12].v)}</text>
     ${[0,3,6,9,12].map(m => `<text x="${x(m).toFixed(1)}" y="${H-6}" text-anchor="${
