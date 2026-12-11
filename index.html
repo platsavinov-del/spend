@@ -20,8 +20,9 @@
 }
 *{box-sizing:border-box}
 html,body{margin:0}
-html{scroll-snap-type:y proximity;padding-top:env(safe-area-inset-top,0px)}
-#s-today{scroll-snap-align:start}
+/* no scroll snap: one snap point at the very top turned every short
+   flick near the first block into a bounce back to the top */
+html{padding-top:env(safe-area-inset-top,0px)}
 body{background:var(--ink);color:var(--paper);
   font-family:ui-monospace,SFMono-Regular,Menlo,"DejaVu Sans Mono",monospace;
   font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;
@@ -44,7 +45,8 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .tabs::-webkit-scrollbar{display:none}
 .tabs button{flex:1 1 0;min-width:0;background:none;border:1px solid #3A3A38;
   padding:12px 4px;font-size:9.5px;letter-spacing:.04em;color:#8A8780;cursor:pointer;
-  white-space:nowrap;min-height:40px;overflow:hidden;text-overflow:clip}
+  white-space:nowrap;min-height:44px;overflow:hidden;text-overflow:clip;
+  touch-action:manipulation}
 .tabs button.on{background:var(--paper);color:var(--ink);border-color:var(--paper)}
 .head.away{transform:translateY(calc(-100% - env(safe-area-inset-top,0px)))}
 .fade.away{opacity:0}
@@ -70,8 +72,9 @@ section{scroll-margin-top:var(--headH,96px)}
 .sub{font-size:10px;letter-spacing:.13em;color:var(--faint);margin-top:7px;line-height:1.6}
 
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:11px}
-.chip{font-size:10px;letter-spacing:.1em;padding:9px 11px;border:1px solid var(--rule);
-  color:#52504B;background:none;cursor:pointer;white-space:nowrap}
+.chip{font-size:10px;letter-spacing:.1em;padding:9px 13px;border:1px solid var(--rule);
+  color:#52504B;background:none;cursor:pointer;white-space:nowrap;
+  min-height:42px;display:inline-flex;align-items:center;touch-action:manipulation}
 .chip.solid{background:var(--ink);color:var(--paper);border-color:var(--ink)}
 .chip.flat{cursor:default}
 .chip.over{border-color:var(--stamp);color:var(--stamp)}
@@ -91,21 +94,26 @@ section{scroll-margin-top:var(--headH,96px)}
 /* an amount you can type into, dressed as the amount it already was: one
    hairline says it is a field, and it only darkens while you are in it */
 .ln b.ed{display:inline-flex;align-items:baseline}
-.ln b.ed input{font:inherit;color:inherit;background:none;border:0;padding:0;
-  margin:0;text-align:right;outline:none;min-width:3ch;
-  border-bottom:1px dotted #CFC9B9}
+.ln b.ed input{font:inherit;color:inherit;background:none;border:0;
+  padding:11px 0;margin:-11px 0;text-align:right;outline:none;min-width:4ch;
+  border-bottom:1px dotted #CFC9B9;touch-action:manipulation}
 .ln b.ed input:focus{border-bottom-color:currentColor}
 .ln.q u{flex:none;color:var(--quiet);font-size:10.5px;letter-spacing:.12em}
 .ln.q i{flex:1;border-bottom:1px dotted #CFC9B9;transform:translateY(-3px)}
 .ln.tap{cursor:pointer}
-.x{background:none;border:0;font-size:16px;color:var(--faint);padding:0 4px;cursor:pointer;
-  line-height:1}
+.x{background:none;border:0;font-size:16px;color:var(--faint);cursor:pointer;
+  line-height:1;padding:14px 13px;margin:-14px -6px;touch-action:manipulation}
 .st{font-size:9.5px;letter-spacing:.12em;border:1px solid var(--rule);background:none;
-  color:#52504B;padding:9px 11px;margin-left:8px;cursor:pointer}
+  color:#52504B;padding:0 13px;margin-left:8px;cursor:pointer;
+  min-height:44px;min-width:76px;touch-action:manipulation}
 .st:active{background:var(--ink);color:var(--paper);border-color:var(--ink)}
 
 /* ---- period strip ---- */
-.strip{display:flex;align-items:stretch;gap:2px;height:46px;margin-top:16px}
+/* 33 cells across a phone cannot each be 44px wide and still show the whole
+   period at a glance. The period view wins: a mis-tap only pins another day,
+   and ← СЕГОДНЯ puts it back. */
+.strip{display:flex;align-items:stretch;gap:2px;height:46px;margin-top:10px;
+  touch-action:manipulation}
 .strip button{flex:1;min-width:0;background:none;border:0;padding:0;cursor:pointer;
   display:flex;align-items:flex-end;border-bottom:1px solid var(--rule)}
 .strip i{display:block;width:100%;background:var(--ink);min-height:6px}
@@ -180,9 +188,11 @@ section{scroll-margin-top:var(--headH,96px)}
   border-bottom:1px solid #DCD6C8}
 .fieldrow label{flex:1;font-size:10.5px;letter-spacing:.12em;color:var(--quiet)}
 .fieldrow input{width:110px;background:none;border:0;border-bottom:1px solid var(--rule);
-  font-size:16px;color:var(--ink);text-align:right;padding:5px 2px;outline:none}
+  font-size:16px;color:var(--ink);text-align:right;padding:11px 2px;outline:none;
+  touch-action:manipulation}
 .fieldrow input:focus{border-bottom-color:var(--ink)}
-input[type=range]{width:100%;accent-color:#1A1B1C;margin:14px 0 2px;height:28px}
+input[type=range]{width:100%;accent-color:#1A1B1C;margin:7px 0 0;height:44px;
+  touch-action:manipulation}
 .outbox{background:var(--ink);color:var(--paper);margin-top:14px;padding:13px 14px}
 .outbox .ob{display:flex;justify-content:space-between;align-items:baseline;gap:10px;
   font-size:11px;letter-spacing:.13em;color:#B5B1A6;padding:3px 0}
@@ -218,10 +228,14 @@ summary{font-size:10px;letter-spacing:.14em;color:var(--quiet);cursor:pointer;pa
 .status #status{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .status.err{color:#E09070}
 .status button{background:none;border:0;color:#B5B1A6;font-size:9.5px;letter-spacing:.1em;
-  cursor:pointer;flex:none;text-decoration:underline}
+  cursor:pointer;flex:none;text-decoration:underline;
+  /* 13px of text, 41px of thumb: padding grows the target, the negative
+     margin keeps the status line exactly where it was */
+  padding:14px 6px;margin:-14px -6px;touch-action:manipulation}
 .seg{display:flex;gap:6px;margin-bottom:9px}
 .seg button{flex:1;font-size:9.5px;letter-spacing:.1em;padding:11px 0;background:none;
-  border:1px solid #3A3A38;color:#8A8780;cursor:pointer}
+  border:1px solid #3A3A38;color:#8A8780;cursor:pointer;
+  min-height:44px;touch-action:manipulation}
 .seg button.on{background:var(--paper);color:var(--ink);border-color:var(--paper)}
 .row{display:flex;gap:7px;align-items:stretch}
 /* 43px, so the whole row — amount, note, currency and LOG, which stretch to
@@ -266,10 +280,18 @@ dialog textarea{width:100%;background:var(--paper-2);color:var(--ink);
   border:1px solid var(--ink);padding:7px;font-family:inherit;font-size:11px;resize:none}
 
 /* ---- edit sheet ---- */
-dialog.sheet{position:fixed;inset:auto 0 0 0;width:100%;max-width:none;margin:0;
+/* --kb is the height the keyboard is eating, measured from visualViewport.
+   vh does not shrink for the keyboard on iOS, so without this the bottom of
+   the sheet - and the СОХРАНИТЬ row sitting there - goes under the keys. */
+dialog.sheet{position:fixed;inset:auto 0 calc(var(--kb,0px)) 0;width:100%;max-width:none;
+  margin:0;
   border:none;border-top:2px solid var(--ink);background:var(--paper);color:var(--ink);
   padding:14px 16px calc(18px + env(safe-area-inset-bottom,0px));
-  max-height:90vh;overflow:auto;font-size:12px}
+  max-height:calc(90dvh - var(--kb,0px));overflow:auto;font-size:12px;
+  overscroll-behavior:contain}
+@supports not (height:1dvh){
+  dialog.sheet{max-height:calc(90vh - var(--kb,0px))}
+}
 dialog.sheet::backdrop{background:rgba(0,0,0,.6)}
 .shHead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;
   padding-bottom:11px;border-bottom:1px dashed var(--rule)}
@@ -495,7 +517,7 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.6)}
 <dialog id="edit" class="sheet"></dialog>
 
 <script>
-const BUILD = "2026-12-01-1515";          // bumped on every deploy
+const BUILD = "2026-12-11-0035";          // bumped on every deploy
 const SUPABASE_URL = "https://helajsuxtjzxfcbwjdqw.supabase.co";
 const SUPABASE_KEY = "sb_publishable_TD2HOG6IkwkuYaaLfs6dhg_LaZZCmek";
 const SKIM = 0.3;                       // share of an underspent day that is banked
@@ -897,21 +919,33 @@ function renderIncoming(){
   }).join("");
 }
 
+// One press, one row. The button used to fire twice on a quick double tap: the
+// first POST landed, the second came back 409 from the unique key, and the app
+// then said НЕ ЗАПИСАЛОСЬ and took the row away - while the money had in fact
+// been recorded. A 409 here means "already in", so it counts as done.
+const incomeBusy = new Set();
 async function markIncome(accId, due, amount, status){
   const a = accounts.find(x => x.id === accId); if(!a) return;
+  const lock = accId + "|" + due;
+  if(incomeBusy.has(lock)) return;
+  incomeBusy.add(lock);
   const row = {account_id: accId, due, amount: status === "arrived" ? amount : 0,
                currency: a.currency, status};
   income.push(row); renderIncoming();
   say(status === "arrived" ? "ЗАПИСЫВАЮ…" : "ОК, БОЛЬШЕ НЕ СПРОШУ");
   try{
-    await api("spend_income", {method: "POST", body: JSON.stringify(row)});
+    try{
+      await api("spend_income", {method: "POST", body: JSON.stringify(row)});
+    }catch(e){
+      if(!/\b409\b/.test(String(e.message))) throw e;   // already recorded
+    }
     await refreshAccounts(); render();
     if(status === "arrived")
       say(a.name.toUpperCase() + " · ПРИШЛО " + money(amount, a.currency));
   }catch(e){
     income = income.filter(r => r !== row); renderIncoming();
     say("НЕ ЗАПИСАЛОСЬ · " + e.message, true);
-  }
+  }finally{ incomeBusy.delete(lock); }
 }
 
 function renderUnfiled(){
@@ -964,19 +998,23 @@ function render(){
 function renderHero(E){
   const row = E.rows.find(r => r.day === target) || E.rows[0];
   const pot = potMode();
-  const value = pot ? potLeft(pocket) : row.allow;
+  const spentNow = netOf(target) || 0, any = logged(target);
+  const left = row.allow - spentNow;
+  // Once the day has a spend on it, the biggest number on the screen is what
+  // is still there to spend. It used to be the allowance, which never moved
+  // when you spent - the one figure you actually need sat in a small chip.
+  const value = pot ? potLeft(pocket) : (any ? left : row.allow);
   $("heroLbl").textContent = pot ? pocket.toUpperCase() + " LEFT"
-    : lblWk(target) + " · ALLOWANCE" + (pinned ? " · PINNED" : "");
+    : lblWk(target) + (any ? " · ОСТАЛОСЬ" : " · ALLOWANCE") + (pinned ? " · PINNED" : "");
   rollTo($("hero"), value, "hero");
   $("hero").classList.toggle("neg", value < 0);
 
   const saved = savedNow(E);
-  const spentNow = netOf(target) || 0, any = logged(target);
   $("heroChips").innerHTML = pot
     ? `<span class="chip flat solid">ПОТРАЧЕНО ${money(potSpent(pocket))}</span>
        <span class="chip flat">ИЗ ${money(potCap(pocket))}</span>`
-    : `<span class="chip flat ${any && row.allow - spentNow < 0 ? "over" : "solid"}">${
-         any ? "ОСТАЛОСЬ СЕГОДНЯ " + money(row.allow - spentNow) : "ЕЩЁ НИЧЕГО"}</span>
+    : `<span class="chip flat ${any && left < 0 ? "over" : "solid"}">${
+         any ? "ВЫДАНО НА ДЕНЬ " + money(row.allow) : "ЕЩЁ НИЧЕГО"}</span>
        ${any ? `<span class="chip flat">ПОТРАЧЕНО ${money(spentNow)}</span>` : ""}
        <span class="chip flat">В ПЕРИОДЕ ${money(E.left)}</span>
        <span class="chip flat">СОХРАНИЛ БЫ ${money(saved)}</span>
@@ -1134,7 +1172,8 @@ function renderDebts(B){
         SYM[cur] || cur + " "}<input inputmode="decimal" data-damt="${key}"
         aria-label="сколько должен ${esc(o.w)}"
         value="${o.a.toFixed(2)}" style="width:${o.a.toFixed(2).length + 0.2}ch"></b>
-      <button type="button" class="st" data-settle="${key}">ЗАКРЫТЬ</button></div>`;
+      <button type="button" class="st" data-settle="${key}"
+        >${o.dir === "i_owe" ? "ОТДАЛ" : "ВЕРНУЛИ"}</button></div>`;
   };
   const they = open.filter(o => o.dir !== "i_owe");
   const mine = open.filter(o => o.dir === "i_owe");
@@ -1506,6 +1545,26 @@ async function setDebtAmount(key, value){
     say("НЕ СОХРАНЕНО · " + e.message, true); }
 }
 
+// This button moves real money - a return lands on HSBC, a repayment comes off
+// the card - so it asks once, the way УДАЛИТЬ does. Any other tap disarms it.
+let settleArmed = null, settleT = 0;
+function disarmSettle(){
+  if(!settleArmed) return;
+  const b = document.querySelector('[data-settle="' + CSS.escape(settleArmed.key) + '"]');
+  if(b) b.textContent = settleArmed.was;
+  settleArmed = null; clearTimeout(settleT);
+}
+function armSettle(el){
+  const key = el.dataset.settle;
+  if(settleArmed && settleArmed.key === key){
+    const k = key; disarmSettle(); return settle(k);
+  }
+  disarmSettle();
+  settleArmed = {key, was: el.textContent.trim()};
+  el.textContent = "ТОЧНО?";
+  settleT = setTimeout(disarmSettle, 3000);
+}
+
 async function settle(key){
   const parts = key.split(":"), kind = parts[0], id = parts[1], idx = parts[2];
   say("ЗАКРЫВАЮ…");
@@ -1560,7 +1619,7 @@ $("roll").addEventListener("click", e => {
   }
   if((el = hit("[data-kill]")))   return killTx(el.dataset.kill);
   if((el = hit("[data-edit]")))   return openEdit(el.dataset.edit);
-  if((el = hit("[data-settle]"))) return settle(el.dataset.settle);
+  if((el = hit("[data-settle]"))) return armSettle(el);
   if((el = hit("[data-pot]"))){ setPocket(el.dataset.pot);
     return window.scrollTo({top:0, behavior:"smooth"}); }
   if((el = hit("[data-day]"))){
@@ -1667,8 +1726,8 @@ function heroSliced(){
   return r.top < edge && r.bottom > edge - 2;
 }
 function unclip(){
-  if(window.scrollY > 0 && window.scrollY < 500 && heroHidden())
-    window.scrollTo({top:0, behavior:"smooth"});
+  if(document.querySelector("dialog[open]")) return;  // never move the roll
+  if(window.scrollY > 0 && window.scrollY < 500 && heroHidden()) glideTo(0);
 }
 // the head steps aside while you read and returns the moment you head back up
 let lastY = 0, navUntil = 0;
@@ -1682,6 +1741,44 @@ function headScroll(){
   else if(y < lastY - 8) hide(false);
   lastY = y;
 }
+// scrollIntoView({behavior:"smooth"}) works, but the browser picks the
+// duration, and across the whole roll that is well over a second - long
+// enough that the tap reads as ignored, and long enough for the head to hide
+// itself halfway there. We animate it ourselves: capped at 620ms, landing
+// exactly on the mark, and a second tap takes the animation over cleanly.
+let glideRaf = 0;
+function stillPreferred(){
+  return !!(window.matchMedia
+    && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+}
+function glideTo(y){
+  cancelAnimationFrame(glideRaf);
+  const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+  const to = Math.max(0, Math.min(Math.round(y), max));
+  const from = window.scrollY, d = to - from;
+  if(Math.abs(d) < 2 || stillPreferred()){ window.scrollTo(0, to); return; }
+  const dur = Math.min(620, 240 + Math.abs(d) * 0.17), t0 = performance.now();
+  const ease = p => p < .5 ? 4*p*p*p : 1 - Math.pow(-2*p + 2, 3) / 2;
+  const step = now => {
+    const p = Math.min(1, (now - t0) / dur);
+    window.scrollTo(0, Math.round(from + d * ease(p)));
+    if(p < 1) glideRaf = requestAnimationFrame(step);
+  };
+  glideRaf = requestAnimationFrame(step);
+}
+function headHeight(){
+  return parseFloat(getComputedStyle(document.documentElement)
+    .getPropertyValue("--headH")) || 96;
+}
+// the head must be back on screen when you ask for a section - otherwise you
+// land somewhere new with no tabs in sight and have to scroll up to get them
+function showHead(){
+  const head = document.querySelector(".head"), fade = $("fade");
+  if(head) head.classList.remove("away");
+  if(fade) fade.classList.remove("away");
+  lastY = window.scrollY;
+}
+
 // One scroll listener for all three jobs: move the head, mark the tab, and,
 // once scrolling settles, rescue a big number the head is cutting in half.
 let sliceT;
@@ -1691,8 +1788,7 @@ window.addEventListener("scroll", () => {
   clearTimeout(sliceT);
   sliceT = setTimeout(() => {
     if(Date.now() < navUntil) return;
-    if(window.scrollY > 0 && window.scrollY < 220 && heroSliced())
-      window.scrollTo({top:0, behavior:"smooth"});
+    if(window.scrollY > 0 && window.scrollY < 220 && heroSliced()) glideTo(0);
   }, 380);
 }, {passive:true});
 ["dock","s-debts"].forEach(id => {              // focusout bubbles, blur does not
@@ -1701,8 +1797,20 @@ window.addEventListener("scroll", () => {
 });
 // the keyboard opening or closing resizes the visual viewport - the one signal
 // iOS always gives us
-if(window.visualViewport)
-  window.visualViewport.addEventListener("resize", () => setTimeout(unclip, 200));
+// how much of the window the keyboard is covering right now, so the edit sheet
+// can sit above it instead of under it. iOS never shrinks vh for the keyboard,
+// visualViewport is the only honest measure.
+function trackKeyboard(){
+  const vv = window.visualViewport; if(!vv) return;
+  const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+  document.documentElement.style.setProperty("--kb", (kb > 90 ? kb : 0) + "px");
+}
+if(window.visualViewport){
+  const vv = window.visualViewport;
+  vv.addEventListener("resize", () => { trackKeyboard(); setTimeout(unclip, 200); });
+  vv.addEventListener("scroll", trackKeyboard);
+  trackKeyboard();
+}
 window.addEventListener("pageshow", () => setTimeout(unclip, 300));
 
 // ---- tabs: jump to a section, and always show where you are
@@ -1716,8 +1824,9 @@ document.addEventListener("click", e => {
   const id = go.dataset.go, el = $(id);
   if(!el) return;
   setTab(id);
-  navUntil = Date.now() + 1200;
-  el.scrollIntoView({behavior:"smooth", block:"start"});
+  navUntil = Date.now() + 900;
+  showHead();
+  glideTo(el.offsetTop - headHeight());
 });
 function syncTab(){
   if($("app").style.display === "none") return;
@@ -1805,7 +1914,22 @@ async function checkUpdate(manual){
 let lastLoad = Date.now(), reloading = false;
 function statusLine(){
   say("v" + BUILD.slice(-4) + " \u00b7 " + tx.length + " \u0422\u0420\u0410\u0422 \u00b7 "
-    + inbox.length + " \u041d\u0415 \u041f\u041e\u0414\u0428\u0418\u0422\u041e" + (fxDate ? " \u00b7 FX " + fxDate : ""));
+    + (inbox.length ? inbox.length + " \u041d\u0415 \u041f\u041e\u0414\u0428\u0418\u0422\u041e \u00b7 " : "")
+    + (fxDate ? "FX " + String(fxDate).slice(5) : ""));
+}
+// everything the screen is drawn from, in one short string
+function dataStamp(){
+  try{
+    return [P && P.id, P && P.daily, P && P.wardrobe, P && P.pleasure, P && P.savings_target,
+      inbox.length, fxDate,
+      accounts.map(a => a.id + ":" + a.balance).join(","),
+      debts.map(d => d.id + ":" + d.amount + ":" + d.settled).join(","),
+      tx.map(t => t.id + ":" + t.amount + ":" + t.pocket + ":" + t.day + ":"
+        + t.cat + ":" + (t.note || "") + ":"
+        + (Array.isArray(t.debts) ? t.debts.map(x => x.a + (x.s ? "s" : "o") + x.w).join("/") : ""))
+        .join(",")
+    ].join("|");
+  }catch(e){ return String(Math.random()); }   // unsure - treat as changed
 }
 async function refresh(manual){
   if(reloading || saving || !P) return;
@@ -1825,11 +1949,16 @@ async function refresh(manual){
     if(el.offsetTop <= window.scrollY + 1){ anchor = el; delta = window.scrollY - el.offsetTop; }
   }
   if(manual) say("\u041e\u0411\u041d\u041e\u0412\u041b\u042f\u042e\u2026");
+  const was = dataStamp();
   try{
     await ensureFresh();
     await load();
-    render();
     lastLoad = Date.now();
+    // Nothing came back different, so leave the screen exactly as it is. The
+    // timer used to redraw and reposition the roll every 45s whether or not
+    // anything had changed, which read as the app twitching under your thumb.
+    if(!manual && dataStamp() === was){ statusLine(); return; }
+    render();
     fitHead(); fitDock();
     if(anchor){
       const want = Math.max(0, anchor.offsetTop + delta);
