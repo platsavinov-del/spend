@@ -394,11 +394,12 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.6)}
       <div class="chips" id="heroChips"></div>
       <div class="strip" id="strip"></div>
       <div class="stripNote" id="stripNote"></div>
+      <div id="weeks"></div>
       <div id="incoming"></div>
       <div id="unfiled"></div>
       <div class="chips" id="quick"></div>
       <div id="items"></div>
-      <button type="button" class="tear">WARDROBE &amp; PLEASURE</button>
+      <button type="button" class="tear">КАРМАНЫ ПЕРИОДА</button>
       <div id="pots"></div>
     </section>
 
@@ -461,7 +462,7 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.6)}
         <span id="cSaveVal">—</span></label>
       <input id="cSave" type="range" min="0" max="1000" step="5" value="0">
       <div class="outbox">
-        <div class="ob"><span>НА ДЕНЬ ОСТАЁТСЯ</span></div>
+        <div class="ob"><span>НА НЕДЕЛЮ ОСТАЁТСЯ</span></div>
         <div class="hero2" id="cDay">£0.00</div>
         <div class="ob"><span>НА ПЕРИОД</span><b id="cPeriod">£0.00</b></div>
         <div class="ob"><span>СЕЙЧАС У ТЕБЯ</span><b id="cNow">£0.00</b></div>
@@ -504,6 +505,7 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.6)}
       <button type="button" data-pocket="daily" class="on">DAILY</button>
       <button type="button" data-pocket="wardrobe">WARDROBE</button>
       <button type="button" data-pocket="pleasure">PLEASURE</button>
+      <button type="button" data-pocket="fuel">FUEL</button>
     </div>
     <div class="row">
       <button type="button" class="curBtn" id="curBtn">£</button>
@@ -519,10 +521,16 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.6)}
 <dialog id="edit" class="sheet"></dialog>
 
 <script>
-const BUILD = "2026-12-11-0120";          // bumped on every deploy
+const BUILD = "2026-12-12-1545";          // bumped on every deploy
 const SUPABASE_URL = "https://helajsuxtjzxfcbwjdqw.supabase.co";
 const SUPABASE_KEY = "sb_publishable_TD2HOG6IkwkuYaaLfs6dhg_LaZZCmek";
-const SKIM = 0.3;                       // share of an underspent day that is banked
+// What a day of the week actually costs him, measured over 44 tracked days and
+// scaled to a Mon-Thu day: Mon-Thu £7.04 = 1, Fri £20.22, Sat £24.75, Sun £19.15,
+// fuel left out. Sixty-four per cent of his money goes Fri-Sun, so one flat daily
+// figure was wrong at both ends - too much on a Wednesday, nowhere near a
+// Saturday. These only size the week blocks against each other; inside a week
+// there is no daily limit at all.
+const DAYW = [2.72, 1, 1, 1, 1, 2.87, 3.52];   // by getUTCDay(): SUN..SAT
 const GOAL = 10000;
 const MONTH = 30.44;
 const CUR  = ["GBP","EUR","USD"];
@@ -607,7 +615,11 @@ const toGBP = (a, c) => a / (fx[c] || 1);
 const spread  = a => 1 + (Number(a.fx_markup) || 0);
 const accGBP  = a => toGBP(Number(a.balance), a.currency) / spread(a);
 const accRate = a => (fx[a.currency] || 1) * spread(a);
-const potCap = k => k==="wardrobe" ? Number(P.wardrobe) : Number(P.pleasure);
+// A tank is lumpy and nobody splits it: £33-40 every nine or ten days, all his.
+// Left in the daily pocket it ate three and a half days of food money at a
+// stroke, so it gets a pocket of its own, budgeted by the period.
+const POTS = ["wardrobe","pleasure","fuel"];
+const potCap = k => Number(P[k]) || 0;
 const inPeriod = t => t.day >= P.starts && t.day <= P.ends;
 const dailyOf = d => tx.filter(t => t.pocket==="daily" && t.day===d);
 const owedIn  = t => (Array.isArray(t.debts)?t.debts:[]).reduce((s,x)=>s+(Number(x.a)||0),0);
@@ -622,12 +634,12 @@ const potTx   = k => tx.filter(t => t.pocket===k);
 const potSpent= k => potTx(k).reduce((s,t)=>s+netOfTx(t),0);
 const potLeft = k => potCap(k) - potSpent(k);
 // What the period would have put away if it stopped right here: the plan taken
-// off the top, the skim earned so far, and everything in the daily budget and
-// the two pockets that is still unspent. Overspending a pocket subtracts, as it
-// should — this is the whole period's income less what has actually gone.
-const savedNow = E => Number(P.savings_target) + E.skim + E.left
-  + potLeft("wardrobe") + potLeft("pleasure");
-const idleNow  = E => E.left + potLeft("wardrobe") + potLeft("pleasure");
+// off the top, plus everything in the daily budget and the pockets that is still
+// unspent. Overspending a pocket subtracts, as it should — this is the whole
+// period's income less what has actually gone.
+const potsLeft = () => POTS.reduce((s,k) => s + potLeft(k), 0);
+const savedNow = E => Number(P.savings_target) + E.left + potsLeft();
+const idleNow  = E => E.left + potsLeft();
 
 // ------------------------------------------------------------------ loading
 async function loadFx(){
@@ -693,34 +705,95 @@ async function learnCat(name, cat){
 }
 
 // ------------------------------------------------------------------ engine
+// The period is spent by the week, not by the day. Blocks run Monday to Sunday,
+// with whatever ragged piece the period's own dates leave at either end, and a
+// block's share of the pot goes by weight, not by day count: a four-day opening
+// block that happens to hold a whole weekend needs far more than four days'
+// worth, and a lone Monday at the far end needs almost nothing.
+function weekBlocks(fixed){
+  const out = [];
+  for(const d of DAYS){
+    if(!out.length || dow(d) === 1) out.push({days: [], w: 0, pin: 0});  // Monday opens one
+    const b = out[out.length - 1];
+    b.days.push(d);
+    // a pinned day is paid off the top of the whole period, so it carries no
+    // weight here: it is not sharing in what the free days divide up
+    if(fixed[d] != null) b.pin += Number(fixed[d]); else b.w += DAYW[dow(d)];
+  }
+  for(const b of out){ b.start = b.days[0]; b.end = b.days[b.days.length - 1]; }
+  return out;
+}
+
+// A block's budget is fixed the moment the block opens: it is computed from what
+// the blocks BEFORE it actually cost and never from what this one is spending.
+// That is the whole point of counting by the week — a heavy Friday is supposed
+// to eat its own Saturday, and no longer shrinks it from under him the way a
+// daily allowance did. What a block leaves over, or overruns, lands on the
+// blocks still ahead, shared out by weight. Nothing is skimmed off on the way:
+// an untouched day now rolls forward whole.
 function engine(){
   const fixed = P.fixed_day || {};
-  // What the rest of the period owes, counted once from the far end: for each
-  // day, how much of what follows is already pinned to a figure, and how many
-  // days are still free to share whatever is left.
-  const pinnedAhead = {}, freeAhead = {};
-  let pinSum = 0, freeCount = 0;
-  for(let i = DAYS.length - 1; i >= 0; i--){
-    const d = DAYS[i];
-    if(fixed[d] != null) pinSum += Number(fixed[d]); else freeCount++;
-    pinnedAhead[d] = pinSum; freeAhead[d] = freeCount;
-  }
+  const t = todayISO(), pot = Number(P.daily);
+  const blocks = weekBlocks(fixed);
+  const pinAll = blocks.reduce((s, b) => s + b.pin, 0);
+  const tailW = [];             // free weight of this block plus every one after
+  for(let i = blocks.length - 1, run = 0; i >= 0; i--){ run += blocks[i].w; tailW[i] = run; }
 
-  let spent = 0, skim = 0;
-  const rows = DAYS.map(day => {
-    const left = Number(P.daily) - spent - skim;
-    const allow = fixed[day] != null ? Number(fixed[day])
-      : freeAhead[day] > 0 ? Math.max((left - pinnedAhead[day]) / freeAhead[day], 0)
-      : 0;
-    const net = netOf(day);
-    if(net === undefined) return {day, allow, net: null};
-    const diff = allow - net;
-    if(diff > 0) skim += diff * SKIM;
-    spent += net;
-    return {day, allow, net, diff, items: dailyOf(day)};
+  const rows = [];
+  // Three running totals, and they are not the same thing. `spent` is what has
+  // really gone, and drives "В ПЕРИОДЕ". `pool` is what is left to hand out to
+  // free days, pinned days having been paid off the top of the whole period.
+  // A block that has not finished yet is booked against the pool at its own
+  // budget — otherwise every block ahead would be handed the same unspent money
+  // over again, and the blocks would sum to several times the pot.
+  let spent = 0, pool = Math.max(pot - pinAll, 0);
+  blocks.forEach((b, i) => {
+    const share = tailW[i] > 0 ? Math.max(pool, 0) * b.w / tailW[i] : 0;
+    b.budget = share + b.pin;
+
+    b.net = 0; b.free = 0; b.logged = 0;
+    b.rows = b.days.map(day => {
+      const pinned = fixed[day] != null;
+      const allow = pinned ? Number(fixed[day])
+        : b.w > 0 ? share * DAYW[dow(day)] / b.w : 0;
+      const net = netOf(day);
+      const r = {day, allow, block: i, net: net === undefined ? null : net};
+      if(net !== undefined){
+        b.net += net; b.logged++; r.diff = allow - net; r.items = dailyOf(day);
+        if(!pinned) b.free += net;
+      }
+      rows.push(r);
+      return r;
+    });
+    b.left = b.budget - b.net;
+    b.done = b.end < t;
+    b.now  = b.start <= t && t <= b.end;
+    b.ahead = b.days.reduce((w, d) =>
+      w + (d >= t && fixed[d] == null ? DAYW[dow(d)] : 0), 0);
+    // A finished block costs what it cost, and whatever it left over now
+    // belongs to the blocks ahead. One still running, or still to come, is
+    // booked at its share — or at what it has already blown through, if that
+    // is more, so an overspend reaches the later blocks the same day it happens.
+    pool -= b.done ? b.free : Math.max(b.free, share);
+    spent += b.net;
   });
-  return {rows, spent, skim, left: Number(P.daily) - spent - skim};
+  return {rows, blocks, spent, left: pot - spent};
 }
+
+// what one whole week is worth out of a pot, for the what-if calculator: the
+// period is not a whole number of weeks, so it goes by weight like everything else
+const WEEKW = DAYW.reduce((a, b) => a + b, 0);
+const perWeek = amt => {
+  const w = DAYS.reduce((s, d) => s + DAYW[dow(d)], 0);
+  return w > 0 ? amt * WEEKW / w : 0;
+};
+
+const blockLbl = b => b.days.length === 1 ? lbl(b.start)
+  : lbl(b.start) + " — " + lbl(b.end);
+// what today still has, if the rest of the block is to last: the block's
+// remainder spread over the days not yet gone, this day's weight taken out of it
+const paceOf = (E, b, day) =>
+  b && b.ahead > 0 ? Math.max(b.left, 0) * DAYW[dow(day)] / b.ahead : 0;
 
 function balanceView(){
   const sum = f => accounts.filter(f).reduce((s,a)=>s+accGBP(a), 0);
@@ -968,6 +1041,7 @@ function renderUnfiled(){
         <button type="button" data-file="daily">DAILY</button>
         <button type="button" data-file="wardrobe">WARD</button>
         <button type="button" data-file="pleasure">PLEAS</button>
+        <button type="button" data-file="fuel">FUEL</button>
         <button type="button" class="skip" data-file="ignored">×</button>
       </div></div>`;
   }).join("");
@@ -985,6 +1059,7 @@ function render(){
 
   renderHero(E);
   renderStrip(E);
+  renderWeeks(E);
   renderIncoming();
   renderUnfiled();
   renderQuick();
@@ -999,30 +1074,49 @@ function render(){
 
 function renderHero(E){
   const row = E.rows.find(r => r.day === target) || E.rows[0];
+  const b   = E.blocks[row.block] || E.blocks[0];
   const pot = potMode();
+  const t   = todayISO();
   const spentNow = netOf(target) || 0, any = logged(target);
-  const left = row.allow - spentNow;
-  // Once the day has a spend on it, the biggest number on the screen is what
-  // is still there to spend. It used to be the allowance, which never moved
-  // when you spent - the one figure you actually need sat in a small chip.
-  const value = pot ? potLeft(pocket) : (any ? left : row.allow);
+  // The week is the unit now. A big Friday is meant to eat into its own
+  // Saturday — that is what counting by the week is for — so the biggest number
+  // on the screen is what the block has left, not what one day of it has. The
+  // day survives as a hint of pace, in a chip, where it can no longer nag.
+  const value = pot ? potLeft(pocket) : b.left;
   $("heroLbl").textContent = pot ? pocket.toUpperCase() + " LEFT"
-    : lblWk(target) + (any ? " · ОСТАЛОСЬ" : " · ALLOWANCE") + (pinned ? " · PINNED" : "");
+    : blockLbl(b) + " · ОСТАЛОСЬ" + (pinned ? " · " + lblWk(target) : "");
   rollTo($("hero"), value, "hero");
   $("hero").classList.toggle("neg", value < 0);
 
-  const saved = savedNow(E);
   $("heroChips").innerHTML = pot
     ? `<span class="chip flat solid">ПОТРАЧЕНО ${money(potSpent(pocket))}</span>
        <span class="chip flat">ИЗ ${money(potCap(pocket))}</span>`
-    : `<span class="chip flat ${any && left < 0 ? "over" : "solid"}">${
-         any ? "ВЫДАНО НА ДЕНЬ " + money(row.allow) : "ЕЩЁ НИЧЕГО"}</span>
-       ${any ? `<span class="chip flat">ПОТРАЧЕНО ${money(spentNow)}</span>` : ""}
+    : `<span class="chip flat ${b.left < 0 ? "over" : "solid"}">БЛОК ${money(b.budget)}</span>
+       ${b.logged ? `<span class="chip flat">ПОТРАЧЕНО ${money(b.net)}</span>` : ""}
+       ${b.now && b.ahead > 0
+         ? `<span class="chip flat">СЕГОДНЯ ЕЩЁ ${money(paceOf(E, b, t))}</span>` : ""}
+       ${any ? `<span class="chip flat">${lblWk(target)} · ${money(spentNow)}</span>` : ""}
        <span class="chip flat">В ПЕРИОДЕ ${money(E.left)}</span>
-       <span class="chip flat">СОХРАНИЛ БЫ ${money(saved)}</span>
-       <span class="chip flat">СКИМ ${money(E.skim)}</span>
-       <span class="chip flat">ДЕНЬ ${DAYS.indexOf(target)+1} ИЗ ${DAYS.length}</span>
+       <span class="chip flat">СОХРАНИЛ БЫ ${money(savedNow(E))}</span>
+       <span class="chip flat">НЕДЕЛЯ ${row.block + 1} ИЗ ${E.blocks.length}</span>
        ${pinned ? '<button type="button" class="chip" data-unpin="1">← СЕГОДНЯ</button>' : ""}`;
+}
+
+// Every block of the period at once, so he can see the shape of the month
+// rather than one day of it. The bold figure is what the block was given; the
+// line under it is what has gone and what is left.
+function renderWeeks(E){
+  $("weeks").innerHTML = '<div class="lb">НЕДЕЛИ · ПОВСЕДНЕВНОЕ</div>'
+    + E.blocks.map(b => {
+      const sub = b.logged
+        ? "потрачено " + money(b.net) + " · "
+          + (b.left < 0 ? "перебор " + money(-b.left) : "осталось " + money(b.left))
+        : b.days.length + " " + plural(b.days.length, "день", "дня", "дней");
+      // two-line, or the current block's "потрачено … · перебор …" is clipped
+      return `<div class="ln"><u class="two">${blockLbl(b)}${b.now ? " · СЕЙЧАС" : ""}
+        <em>${sub}</em></u>
+        <b${b.left < 0 ? ' class="out"' : ""}>${money(b.budget)}</b></div>`;
+    }).join("");
 }
 
 function renderStrip(E){
@@ -1083,7 +1177,7 @@ function renderItems(){
 }
 
 function renderPots(){
-  $("pots").innerHTML = ["wardrobe","pleasure"].map(k => {
+  $("pots").innerHTML = POTS.map(k => {
     const left = potLeft(k);
     return `<div class="ln tap" data-pot="${k}"><u>${k.toUpperCase()}
       <em>потрачено ${money(potSpent(k))}</em></u>
@@ -1134,7 +1228,6 @@ function renderSavings(E, B){
      <div class="ln"><u>РЕЗЕРВ · НАЛИЧНЫЕ</u><b>${money(B.reserve)}</b></div>
      <div class="ln q"><u>ВСЕГО НАКОПЛЕНО</u><i></i><b>${money(B.cushion + B.loan + B.reserve)}</b></div>
      <div class="ln q"><u>ПЛАН ПЕРИОДА</u><i></i><b>${money(Number(P.savings_target))}</b></div>
-     <div class="ln q"><u>СКИММНУТО · 30%</u><i></i><b>${money(E.skim)}</b></div>
      <div class="ln q"><u>ЕЩЁ НЕ ПОТРАЧЕНО</u><i></i><b>${money(idleNow(E))}</b></div>
      <div class="ln"><u>СОХРАНИЛ БЫ СЕЙЧАС</u><b>${money(savedNow(E))}</b></div>
      <div class="sub">${perMonth > 0
@@ -1243,6 +1336,7 @@ function categorise(t){
   if(byName) return byName;
   if(t.pocket === "wardrobe") return "ОДЕЖДА";
   if(t.pocket === "pleasure") return "РАЗВЛЕЧЕНИЯ";
+  if(t.pocket === "fuel") return "ЗАПРАВКА";
   return (t.note || "").trim() ? "ПРОЧЕЕ" : "БЕЗ НАЗВАНИЯ";
 }
 function windowTx(){
@@ -1309,7 +1403,7 @@ function renderInsights(E, B){
 
   /* ---- how much can be spent ---- */
   const full = Number(P.daily) + Number(P.wardrobe) + Number(P.pleasure)
-    + Number(P.savings_target);
+    + (Number(P.fuel) || 0) + Number(P.savings_target);
   if(!calcTouched){
     $("cIn").value = full.toFixed(2);
     $("cWd").value = Number(P.wardrobe);
@@ -1319,21 +1413,21 @@ function renderInsights(E, B){
   }
   const inc = num($("cIn").value) || 0, wd = num($("cWd").value) || 0,
         pl = num($("cPl").value) || 0, save = Number($("cSave").value);
+  const fu = Number(P.fuel) || 0;          // a tank is not up for negotiation here
   $("cSaveVal").textContent = money0(save);
-  const forDaily = inc - wd - pl - save;
-  const perDay = DAYS.length ? forDaily / DAYS.length : 0;
-  const nowDay = DAYS.length ? Number(P.daily) / DAYS.length : 0;
-  $("cDay").textContent = money(perDay);
-  $("cDay").style.color = perDay < 0 ? "var(--stamp)" : "";
+  const forDaily = inc - wd - pl - fu - save;
+  const perWk = perWeek(forDaily), nowWk = perWeek(Number(P.daily));
+  $("cDay").textContent = money(perWk);
+  $("cDay").style.color = perWk < 0 ? "var(--stamp)" : "";
   $("cPeriod").textContent = money(forDaily);
-  $("cNow").textContent = money(nowDay);
+  $("cNow").textContent = money(nowWk);
   $("cMonth").textContent = money0(DAYS.length ? save * (MONTH / DAYS.length) : 0);
-  const delta = perDay - nowDay;
+  const delta = perWk - nowWk;
   $("cNote").textContent = forDaily < 0
     ? "Так не сходится: отложить столько при этих карманах не получится."
     : Math.abs(delta) < 0.01 ? "Ровно твой нынешний расклад."
-    : delta > 0 ? "На " + money(delta) + " в день больше, чем сейчас."
-                : "На " + money(-delta) + " в день меньше, чем сейчас.";
+    : delta > 0 ? "На " + money(delta) + " в неделю больше, чем сейчас."
+                : "На " + money(-delta) + " в неделю меньше, чем сейчас.";
 
   /* ---- projection ---- */
   if(!rateTouched){
@@ -1928,7 +2022,8 @@ function statusLine(){
 // everything the screen is drawn from, in one short string
 function dataStamp(){
   try{
-    return [P && P.id, P && P.daily, P && P.wardrobe, P && P.pleasure, P && P.savings_target,
+    return [P && P.id, P && P.daily, P && P.wardrobe, P && P.pleasure, P && P.fuel,
+      P && P.savings_target,
       inbox.length, fxDate,
       accounts.map(a => a.id + ":" + a.balance).join(","),
       debts.map(d => d.id + ":" + d.amount + ":" + d.settled).join(","),
@@ -2014,7 +2109,8 @@ const partsSum = () => ed.parts.reduce((s,p) => s + (Number(p.a) || 0), 0);
 const edCat = () => ed.pick || ed.cat
   || catOfName(ed.note)
   || (ed.pocket === "wardrobe" ? "ОДЕЖДА"
-    : ed.pocket === "pleasure" ? "РАЗВЛЕЧЕНИЯ" : null);
+    : ed.pocket === "pleasure" ? "РАЗВЛЕЧЕНИЯ"
+    : ed.pocket === "fuel" ? "ЗАПРАВКА" : null);
 
 // A split the user has hand-tuned must survive adding one more person, so an
 // even re-split only happens when the shares are even to begin with.
@@ -2089,7 +2185,8 @@ function renderEdit(){
     })()}</div>
 
     <div class="shLb">КУДА</div>
-    <div class="shSeg">${[["daily","DAILY"],["wardrobe","WARDROBE"],["pleasure","PLEASURE"]]
+    <div class="shSeg">${[["daily","DAILY"],["wardrobe","WARD"],
+      ["pleasure","PLEAS"],["fuel","FUEL"]]
       .map(p => `<button type="button" data-pk="${p[0]}"
         class="${ed.pocket === p[0] ? "on" : ""}">${p[1]}</button>`).join("")}</div>
 
