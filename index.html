@@ -417,8 +417,8 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.6)}
 
     <button type="button" class="tear" data-go="s-savings">SAVINGS</button>
     <section id="s-savings">
-      <div class="lb">ПОДУШКА · HSBC</div>
-      <div class="big sm" id="cushion">£0.00</div>
+      <div class="lb">НАКОПЛЕНО ВСЕГО</div>
+      <div class="big sm" id="savedAll">£0.00</div>
       <div class="bar"><i id="goalBar" style="width:0"></i></div>
       <div class="fine"><span id="goalPct"></span><span id="goalLeft"></span></div>
       <div id="savRows"></div>
@@ -521,7 +521,7 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.6)}
 <dialog id="edit" class="sheet"></dialog>
 
 <script>
-const BUILD = "2026-12-12-1545";          // bumped on every deploy
+const BUILD = "2026-12-14-0210";          // bumped on every deploy
 const SUPABASE_URL = "https://helajsuxtjzxfcbwjdqw.supabase.co";
 const SUPABASE_KEY = "sb_publishable_TD2HOG6IkwkuYaaLfs6dhg_LaZZCmek";
 // What a day of the week actually costs him, measured over 44 tracked days and
@@ -640,6 +640,41 @@ const potLeft = k => potCap(k) - potSpent(k);
 const potsLeft = () => POTS.reduce((s,k) => s + potLeft(k), 0);
 const savedNow = E => Number(P.savings_target) + E.left + potsLeft();
 const idleNow  = E => E.left + potsLeft();
+
+// Savings are everything that is not this period's money. The leftover from
+// earlier periods is a subtraction, never a sum of parts: what was fronted for
+// friends has already left the card and now sits in the debts line, so adding
+// both counts it twice. Take this period's whole envelope off the card and
+// what remains came from before, by construction - it cannot drift, whatever
+// the period does. Overspending lowers the card and the envelope by the same
+// stroke, so it eats the plan first and only then the savings, as it should.
+// A period opens on the day the salary is due, and until the top-up is
+// confirmed the card has not got it: counting it here keeps the total from
+// diving by the whole envelope for a day. Only money due to a spendable
+// account inside this period counts - the loan circuit is not savings here,
+// and an old unanswered top-up must not inflate the figure.
+// Only the newest unanswered top-up per account, and only for an account the
+// period actually spends from. Keyed on the account rather than on the period
+// dates on purpose: a salary due on the 10th can fund a period that opens on
+// the 12th, and a date test would miss it. Older unanswered ones are ignored,
+// so a top-up never answered cannot quietly inflate the figure.
+const duePending  = () => {
+  const newest = new Map();
+  dueIncome().filter(p => p.acc.spendable).forEach(p => {
+    const was = newest.get(p.acc.id);
+    if(!was || p.due > was.due) newest.set(p.acc.id, p);
+  });
+  return [...newest.values()].reduce((s, p) =>
+    s + toGBP(Number(p.acc.tops_up), p.acc.currency) / spread(p.acc), 0);
+};
+// The envelope is floored at zero: a period cannot hold less than nothing. Let
+// it go negative and an overspend past the plan would subtract a negative and
+// hand the money back, leaving savings untouched while the card really had
+// drained. Floored, the plan absorbs the overspend first and only what is left
+// over bites into savings - which is exactly what has happened to the money.
+const carriedOver = (E, B) => B.spendable + duePending() - Math.max(savedNow(E), 0);
+const savedTotal  = (E, B) => B.cushion + B.reserve + B.owedMe - B.iOwe
+                            + carriedOver(E, B);
 
 // ------------------------------------------------------------------ loading
 async function loadFx(){
@@ -1217,22 +1252,31 @@ function renderAccounts(B){
 }
 
 function renderSavings(E, B){
-  $("cushion").textContent = money(B.cushion);
-  const pct = Math.min(Math.max(B.cushion / GOAL * 100, 0), 100);
+  const plan = Number(P.savings_target), carried = carriedOver(E, B);
+  const total = savedTotal(E, B);
+  $("savedAll").textContent = money(total);
+  const pct = Math.min(Math.max(total / GOAL * 100, 0), 100);
   $("goalBar").style.width = pct.toFixed(2) + "%";
   $("goalPct").textContent = pct.toFixed(1) + "% ИЗ " + money0(GOAL);
-  $("goalLeft").textContent = money(Math.max(GOAL - B.cushion, 0)) + " ОСТАЛОСЬ";
-  const perMonth = DAYS.length ? Number(P.savings_target) * (MONTH / DAYS.length) : 0;
+  $("goalLeft").textContent = money(Math.max(GOAL - total, 0)) + " ОСТАЛОСЬ";
+  const perMonth = DAYS.length ? plan * (MONTH / DAYS.length) : 0;
+  // The four rows above the rule add up to the number at the top, so the total
+  // can always be checked by eye. The three below it belong to this period and
+  // are deliberately not in it: until the period closes, that money can still
+  // be spent.
   $("savRows").innerHTML =
-    `<div class="ln"><u>LOAN CIRCUIT</u><b>${money(B.loan)}</b></div>
-     <div class="ln"><u>РЕЗЕРВ · НАЛИЧНЫЕ</u><b>${money(B.reserve)}</b></div>
-     <div class="ln q"><u>ВСЕГО НАКОПЛЕНО</u><i></i><b>${money(B.cushion + B.loan + B.reserve)}</b></div>
-     <div class="ln q"><u>ПЛАН ПЕРИОДА</u><i></i><b>${money(Number(P.savings_target))}</b></div>
-     <div class="ln q"><u>ЕЩЁ НЕ ПОТРАЧЕНО</u><i></i><b>${money(idleNow(E))}</b></div>
-     <div class="ln"><u>СОХРАНИЛ БЫ СЕЙЧАС</u><b>${money(savedNow(E))}</b></div>
+    `<div class="ln"><u>ПОДУШКА<em>HSBC</em></u><b>${money(B.cushion)}</b></div>
+     <div class="ln"><u>НАЛИЧНЫЕ<em>£ · € · $</em></u><b>${money(B.reserve)}</b></div>
+     <div class="ln"><u>ДОЛГИ МНЕ<em>ЧИСТЫМИ</em></u><b>${money(B.owedMe - B.iOwe)}</b></div>
+     <div class="ln"><u>С ПРОШЛЫХ ПЕРИОДОВ<em>НА КАРТЕ</em></u><b${
+       carried < 0 ? ' class="out"' : ""}>${money(carried)}</b></div>
+     <div class="ln q"><u>ПЛАН ЭТОГО ПЕРИОДА</u><i></i><b>${money(plan)}</b></div>
+     <div class="ln q"><u>СОХРАНИЛ БЫ СЕЙЧАС</u><i></i><b>${money(savedNow(E))}</b></div>
+     <div class="ln q"><u>С ПЛАНОМ БУДЕТ</u><i></i><b>${money(total + plan)}</b></div>
+     <div class="ln"><u>LOAN CIRCUIT<em>ОТДЕЛЬНЫЙ КОНТУР</em></u><b>${money(B.loan)}</b></div>
      <div class="sub">${perMonth > 0
-        ? "ПРИ ЭТОМ ПЛАНЕ ПОДУШКА ПОЛНАЯ ЧЕРЕЗ "
-          + Math.max(Math.ceil((GOAL - B.cushion)/perMonth), 0) + " МЕС."
+        ? "ПРИ ЭТОМ ПЛАНЕ " + money0(GOAL) + " НАБЕРЁТСЯ ЧЕРЕЗ "
+          + Math.max(Math.ceil((GOAL - total)/perMonth), 0) + " МЕС."
         : ""}</div>`;
 }
 
@@ -1436,7 +1480,7 @@ function renderInsights(E, B){
   }
   const rate = Number($("pRate").value);
   $("pRateVal").textContent = money0(rate);
-  const base = B.cushion + (withLoan ? B.loan : 0);
+  const base = savedTotal(E, B) + (withLoan ? B.loan : 0);
   const series = [];
   for(let m=0; m<=12; m++) series.push({m, v: base + rate*m});
   let months = rate > 0 ? Math.ceil((GOAL - base)/rate) : Infinity;
